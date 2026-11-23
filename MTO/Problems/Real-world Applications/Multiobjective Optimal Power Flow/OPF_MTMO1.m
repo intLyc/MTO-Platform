@@ -54,6 +54,7 @@ methods
     end
 
     function optimum = getOptimum(Prob)
+        % HV reference point, not a true Pareto front. Use HV, not IGD/IGD+.
         optimum{1} = [1000, 1];
         optimum{2} = [50000, 5];
     end

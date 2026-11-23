@@ -79,6 +79,7 @@ methods
     end
 
     function optimum = getOptimum(Prob)
+        % HV reference point, not a true Pareto front. Use HV, not IGD/IGD+.
         optimum = cell(1, Prob.T);
         for t = 1:Prob.T
             optimum{t} = [80, 40];
