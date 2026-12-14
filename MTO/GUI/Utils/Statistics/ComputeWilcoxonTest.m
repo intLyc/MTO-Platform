@@ -1,9 +1,10 @@
-function result = ComputeWilcoxonTest(raw, base, minimize, mode, alpha)
-%COMPUTEWILCOXONTEST Original per-problem, unadjusted Wilcoxon comparisons.
+function result = ComputeWilcoxonTest(raw, base, minimize, mode, alpha, useHolm)
+%COMPUTEWILCOXONTEST Per-row Wilcoxon comparisons, unadjusted by default.
 % NaN means failure: orient objectives first, then set NaN to +Inf.
 % Direction uses signed-rank/rank-sum effects, never the GUI display statistic.
 % Equal signed infinities are tied; one-sided infinities keep their rank order.
 if nargin<5,alpha=.05;end
+if nargin<6,useHolm=false;end
 [n,k,~]=size(raw);validateattributes(base,{'numeric'},{'scalar','integer','>=',1,'<=',k});
 assert(ismember(mode,{'signed-rank','rank-sum'}),'MToP:StatisticsMode','Invalid Wilcoxon mode.');
 result=struct('RawP',nan(n,k),'AdjustedP',nan(n,k),'Direction',zeros(n,k), ...
@@ -29,9 +30,13 @@ for row=1:n
   end
   result.RawP(row,algo)=p;result.Direction(row,algo)=direction;
  end
- result.AdjustedP(row,others)=result.RawP(row,others); % Compatibility field; no correction.
+ pValues=result.RawP(row,others);
+ if useHolm && ~isempty(others)
+  pValues=HolmAdjust(pValues);
+ end
+ result.AdjustedP(row,others)=pValues;
  for algo=others
-  p=result.RawP(row,algo);symbol='=';
+  p=result.AdjustedP(row,algo);symbol='=';
   if isnan(p),symbol='NA';
   elseif p<alpha && result.Direction(row,algo)<0,symbol='+';
   elseif p<alpha && result.Direction(row,algo)>0,symbol='-';end

@@ -35,9 +35,13 @@ without modifying the component layout or repacking mlapp.
 - Friedman p-value cells contain Holm-adjusted post-hoc comparisons against
   the baseline. Raw p values use MATLAB's tied-rank variance stats.sigma.
   Stars require both overall p<0.05 and adjusted p<0.05.
-- Wilcoxon retains its original unadjusted per-problem tests (no Holm).
+- Wilcoxon Rank-sum and Wilcoxon Signed-rank are unadjusted by default.
+  The two `(Holm)` options correct all comparisons against the selected
+  base algorithm separately for each row. Symbols and totals use the
+  adjusted p values. Signed-rank pairs runs by repetition index, so verify
+  that the order matches the experimental design.
   Differences are oriented correctly for min/max. Signed-rank equal failures
   have zero difference; a failure versus success has infinite difference.
   Direction comes from the rank effect, independent of the display statistic.
-  ComputeWilcoxonHolm remains only as a compatibility wrapper; it does not
-  apply correction. AdjustedP is a compatibility alias for RawP in this test.
+  `ComputeWilcoxonHolm` returns both `RawP` and `AdjustedP`. For unadjusted
+  tests these fields are identical.

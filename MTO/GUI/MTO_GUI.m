@@ -1936,13 +1936,11 @@ classdef MTO_GUI < matlab.apps.AppBase
         % Value changed function: EYearDropDown
         function EYearDropDownValueChanged(app, event)
             app.EloadAlgoProb();
-            
         end
 
         % Value changed function: TYearDropDown
         function TYearDropDownValueChanged(app, event)
             app.TloadAlgoProb();
-            
         end
     end
 
@@ -2846,9 +2844,9 @@ classdef MTO_GUI < matlab.apps.AppBase
 
             % Create ETestTypeDropDown
             app.ETestTypeDropDown = uidropdown(app.GridLayout6_4);
-            app.ETestTypeDropDown.Items = {'None', 'Wilcoxon Rank-sum', 'Wilcoxon Signed-rank', 'Friedman (mean)', 'Friedman (all reps)'};
+            app.ETestTypeDropDown.Items = {'None', 'Wilcoxon Rank-sum', 'Wilcoxon Signed-rank', 'Wilcoxon Rank-sum (Holm)', 'Wilcoxon Signed-rank (Holm)', 'Friedman (mean)', 'Friedman (all reps)'};
             app.ETestTypeDropDown.ValueChangedFcn = createCallbackFcn(app, @ETestTypeDropDownValueChanged, true);
-            app.ETestTypeDropDown.Tooltip = {'Statistical Analysis'};
+            app.ETestTypeDropDown.Tooltip = {'Wilcoxon (Holm) adjusts comparisons with the selected algorithm within each row. Signed-rank pairs runs by repetition index.'};
             app.ETestTypeDropDown.FontSize = 10;
             app.ETestTypeDropDown.FontWeight = 'bold';
             app.ETestTypeDropDown.BackgroundColor = [1 1 1];

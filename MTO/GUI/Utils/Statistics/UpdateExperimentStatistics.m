@@ -1,6 +1,6 @@
 function UpdateExperimentStatistics(app)
 %UPDATEEXPERIMENTSTATISTICS Render independent test results in the GUI table.
-% Numerical routines are ComputeFriedmanHolm and ComputeWilcoxonTest.
+% Wilcoxon corrections apply only to the two explicit Holm options.
 if strcmp(app.EDataTypeDropDown.Value,'Reps') || isempty(app.EData),return;end
 raw=app.EResultTableData;n=size(raw,1);k=size(raw,2);
 app.ETableTest={};app.EUITable.Data=app.ETableView;
@@ -43,7 +43,11 @@ if contains(mode,'Friedman')
 else
  if k<2,app.EupdateTableHighlight();return;end
  if contains(mode,'Signed-rank'),kind='signed-rank';else,kind='rank-sum';end
- result=ComputeWilcoxonTest(raw,base,app.EMetricMin,kind);
+ if endsWith(mode,'(Holm)')
+  result=ComputeWilcoxonHolm(raw,base,app.EMetricMin,kind);
+ else
+  result=ComputeWilcoxonTest(raw,base,app.EMetricMin,kind);
+ end
  result.Symbols(strcmp(result.Symbols,'NA'))={''}; % Undefined tests are not equality.
  app.ETableTest=result.Symbols;
  view=cellfun(@(v,t)[v,repmat(' ',1,~isempty(t)),t],app.ETableView, ...
