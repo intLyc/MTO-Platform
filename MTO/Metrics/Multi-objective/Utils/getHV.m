@@ -47,6 +47,8 @@ else
             p = Head(cell2mat(S(i, 2)));
             score = score + cell2mat(S(i, 1)) * abs(p(M) - RefPoint(M));
         end
+    elseif M == 4
+        score = ExactHV4D(PopObj, RefPoint);
     else
         % Estimate the HV value by Monte Carlo estimation
         SampleNum = 1e6;
@@ -64,6 +66,56 @@ else
             Samples(domi, :) = [];
         end
         score = prod(MaxValue - MinValue) * (1 - size(Samples, 1) / SampleNum);
+    end
+end
+end
+
+function score = ExactHV4D(PopObj, RefPoint)
+% Exact union volume of minimization boxes with a common upper corner.
+% The caller has removed points above the reference point.
+if any(~isfinite(PopObj(:))) || any(~isfinite(RefPoint(:)))
+    score = NaN;
+    return;
+end
+PopObj = double(PopObj);
+RefPoint = double(RefPoint);
+PopObj = unique(PopObj(all(PopObj < RefPoint, 2), :), 'rows');
+if isempty(PopObj)
+    score = 0;
+    return;
+elseif size(PopObj, 1) == 1
+    score = prod(RefPoint - PopObj);
+    return;
+end
+
+% Put the two axes with the fewest distinct coordinates on the grid.
+levels = cell(1, 4);
+index = zeros(size(PopObj));
+for d = 1:4
+    [levels{d}, ~, index(:, d)] = unique(PopObj(:, d));
+end
+[~, dims] = sort(cellfun(@numel, levels));
+y = dims(1);
+z = dims(2);
+x = dims(3);
+h = dims(4);
+dy = diff([levels{y}; RefPoint(y)]);
+dz = diff([levels{z}; RefPoint(z)]);
+[starts, order] = sort(PopObj(:, x));
+dx = diff([starts; RefPoint(x)]);
+
+% Sweep x. On each y-z cell, all active height intervals end at the
+% same reference coordinate, so their union has the maximum height.
+H = zeros(numel(dy), numel(dz));
+score = 0;
+for i = 1:numel(order)
+    p = order(i);
+    j = index(p, y);
+    k = index(p, z);
+    H(j:end, k:end) = max(H(j:end, k:end), RefPoint(h) - PopObj(p, h));
+    % Integrate only after all points with the same x have entered.
+    if dx(i) > 0
+        score = score + dx(i) * (dy' * H * dz);
     end
 end
 end
