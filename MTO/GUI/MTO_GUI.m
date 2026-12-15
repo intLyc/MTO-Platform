@@ -534,7 +534,7 @@ classdef MTO_GUI < matlab.apps.AppBase
                     app.EcheckPauseStopStatus();
                     startTime = tic;
                     if seeds(rep) ~= -1
-                        rng(seeds(rep));
+                        rng(seeds(rep), 'threefry');
                     end
                     problem.setTasks();
                     algorithm.reset();

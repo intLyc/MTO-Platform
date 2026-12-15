@@ -1,6 +1,6 @@
 function result = parRun(Algo, Prob, se)
 if se ~= -1
-    rng(se);
+    rng(se, 'threefry');
 end
 Prob.setTasks();
 Algo.reset();

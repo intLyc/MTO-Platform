@@ -134,7 +134,7 @@ for prob = 1:length(ProbObject)
             % Use preallocated Results to allow indexed assignment inside parfor
             par_tool = Par(Reps);
             parfor rep = 1:Reps
-                rng(seeds(rep));
+                rng(seeds(rep), 'threefry');
                 Par.tic
                 % note: use prob_obj / algo_obj references (object handles)
                 prob_obj.setTasks();
@@ -149,7 +149,7 @@ for prob = 1:length(ProbObject)
         else
             t_temp = zeros(1, Reps);
             for rep = 1:Reps
-                rng(seeds(rep));
+                rng(seeds(rep), 'threefry');
                 tstart = tic;
                 prob_obj.setTasks();
                 algo_obj.reset();
