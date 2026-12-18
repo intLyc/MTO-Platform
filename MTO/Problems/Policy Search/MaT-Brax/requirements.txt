@@ -1,0 +1,7 @@
+# Requirements for brax environment
+jax
+brax
+imageio
+scipy
+tqdm
+numpy
