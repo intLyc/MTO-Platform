@@ -20,7 +20,7 @@ classdef AMTEA_AD < StreamAlgorithm
 % purposes. All publications which use this platform should acknowledge
 % the use of "MToP" or "MTO-Platform" and cite as "Y. Li, W. Gong, F. Ming,
 % T. Zhang, S. Li, and Q. Gu, MToP: A MATLAB Optimization Platform for
-% Evolutionary Multitasking, 2023, arXiv:2312.08134"
+% Evolutionary Multitasking, ACM Trans. Evol. Learn. Optim., 2026"
 %--------------------------------------------------------------------------
 
 %------------------------------- Reference --------------------------------
