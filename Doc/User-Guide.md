@@ -120,6 +120,7 @@ function Tasks = setTasks()
    * Display metrics and draw convergence plots / Pareto front
    * Data type: Mean, Mean&Std, Std, Median, Best, Worst
    * Statistical test: None, Wilcoxon, Friedman
+   * Wilcoxon tests use individual runs to assess significance. For significant results, `+` and `-` indicate a better or worse table statistic than Base, respectively. The comparison uses values before formatting and the mean for Mean&Std. Ties and non-significant results show `=`. Undefined tests have no symbol.
    * Highlight data: None, Highlight best, Highlight best & worst
    * Click **Save** to save table data
 

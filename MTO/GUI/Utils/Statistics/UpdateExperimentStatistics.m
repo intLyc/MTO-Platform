@@ -44,9 +44,9 @@ else
  if k<2,app.EupdateTableHighlight();return;end
  if contains(mode,'Signed-rank'),kind='signed-rank';else,kind='rank-sum';end
  if endsWith(mode,'(Holm)')
-  result=ComputeWilcoxonHolm(raw,base,app.EMetricMin,kind);
+  result=ComputeWilcoxonHolm(raw,base,app.EMetricMin,kind,[],app.ETableData);
  else
-  result=ComputeWilcoxonTest(raw,base,app.EMetricMin,kind);
+  result=ComputeWilcoxonTest(raw,base,app.EMetricMin,kind,[],false,app.ETableData);
  end
  result.Symbols(strcmp(result.Symbols,'NA'))={''}; % Undefined tests are not equality.
  app.ETableTest=result.Symbols;

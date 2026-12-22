@@ -40,8 +40,19 @@ without modifying the component layout or repacking mlapp.
   base algorithm separately for each row. Symbols and totals use the
   adjusted p values. Signed-rank pairs runs by repetition index, so verify
   that the order matches the experimental design.
-  Differences are oriented correctly for min/max. Signed-rank equal failures
-  have zero difference; a failure versus success has infinite difference.
-  Direction comes from the rank effect, independent of the display statistic.
+  Both tests use the individual repetitions for significance. Signed-rank
+  treats equal failures as a zero difference and one-sided failures as tied
+  at the largest absolute rank. Rank-sum handles ties in the pooled sample.
+  Values within the sum of their floating-point spacings are treated as tied.
+- For a significant comparison (p < 0.05), `+` means the displayed statistic
+  is better than Base and `-` means it is worse, using the metric's Min/Max
+  direction. Mean&Std compares means. Other views compare their selected
+  statistic. NaN ranks worst. Non-significant comparisons and numerical ties
+  show `=`. Changing views can change the symbols and counts while preserving
+  the p values. The test does not establish a difference in means or standard
+  deviations specifically.
+- The GUI passes `app.ETableData` before string formatting. Standalone calls
+  default to the mean with NaNs omitted unless the final `tableData` argument
+  supplies another statistic (one value per row and algorithm).
   `ComputeWilcoxonHolm` returns both `RawP` and `AdjustedP`. For unadjusted
   tests these fields are identical.
