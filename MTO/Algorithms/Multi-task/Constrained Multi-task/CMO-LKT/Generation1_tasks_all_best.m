@@ -5,8 +5,8 @@ for n = 1:size(Niche1, 1)
     gailv1 = rand;
     for i = 1:size(Niche1, 2)
         off_Niche1(i) = Niche1(n, i);
-        A = randperm(size(Niche1, 2), 6);
-        A(A == i) = []; x1 = A(1); x2 = A(2); x3 = A(3); x4 = A(4); x5 = A(5);
+        A = randperm(size(Niche1, 2), min(6, size(Niche1, 2)));
+        A(A == i) = []; x1 = A(1); x2 = A(2); x3 = A(3); x4 = A(min(4, end));
         % x_2= randperm(length(population2), 1);%学习对方全局随机
         x_2 = randperm(size(Niche2, 2), 1); %学习对方有用的小生境随机
 

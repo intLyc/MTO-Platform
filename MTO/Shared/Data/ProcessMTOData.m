@@ -1,0 +1,264 @@
+function [output, info] = ProcessMTOData(input, operation, argument, preserveHistory)
+% Transform value copies of MTOData; source datasets are never modified.
+% Split/merge dimensions: 1 = problems, 2 = algorithms, 3 = repetitions.
+% Relative metrics are discarded; absolute metrics follow the same transformation.
+
+if nargin < 4, preserveHistory = false; end
+if strcmp(operation, 'merge')
+    validateattributes(argument, {'numeric'}, {'scalar', 'integer', '>=', 1, '<=', 3});
+    if ~iscell(input) || isempty(input)
+        error('MToP:MergeSelection', 'Provide a nonempty cell array of datasets.');
+    end
+    sources = input(:).';
+else
+    sources = {input};
+end
+shortest = Inf;
+longest = 0;
+hasDec = false;
+missingDec = false;
+unaligned = cell(size(sources));
+for i = 1:numel(sources)
+    layout = ValidateMTOData(sources{i});
+    shortest = min(shortest, min(layout.HistoryLengths(:)));
+    longest = max(longest, max(layout.HistoryLengths(:)));
+    hasDec = hasDec || any(layout.DecisionLengths(:) > 0);
+    missingDec = missingDec || any(layout.DecisionLengths(:) == 0);
+    unaligned{i} = layout.UnalignedDec;
+    if hasPartialDec(sources{i})
+        partial = sources{i}.Meta.PartialDec;
+        hasDec = hasDec || any([partial.Position] > 0);
+        unaligned{i} = reshape([partial.Unaligned], size(partial));
+    end
+end
+switch operation
+    case 'merge'
+        groups = PlanMTODataMerge(sources, argument);
+        blocks = cell(1,numel(groups));
+        downsampled = false;
+        dropped = false;
+        for k = 1:numel(groups)
+            group = groups(k);
+            parts = sources(group.Inputs);
+            masks = unaligned(group.Inputs);
+            for j = 1:numel(parts)
+                for axis = 1:3
+                    ids = group.Selection{j,axis};
+                    if isequal(ids,1:size(parts{j}.Results,axis)), continue; end
+                    parts{j} = selectData(parts{j},axis,ids);
+                    sub = {':',':',':'}; sub{axis} = ids;
+                    masks{j} = masks{j}(sub{:});
+                end
+            end
+            if numel(parts) == 1
+                blocks{k} = parts{1};
+            else
+                % Only histories that share an output block need alignment.
+                low = shortest; high = longest;
+                if numel(groups) > 1
+                    lengths = cellfun(@(d)arrayfun(@(r)size(r.CV,2),d.Results(:)),parts,'UniformOutput',false);
+                    lengths = vertcat(lengths{:});
+                    low = min(lengths); high = max(lengths);
+                end
+                % A limit at least as large as every history keeps the raw
+                % arrays and FE coordinates untouched, without padding.
+                if preserveHistory, low = high; end
+                blocks{k} = mergeData(parts,argument,low,masks);
+                downsampled = downsampled || high > low;
+                dropped = dropped || (~isfield(blocks{k}.Results,'Dec') && ...
+                    any(cellfun(@(d)isfield(d.Results,'Dec'),parts)));
+            end
+            groups(k).Shape = [numel(blocks{k}.Problems),numel(blocks{k}.Algorithms),blocks{k}.Reps];
+        end
+        if isscalar(blocks), output = blocks{1}; else, output = blocks; end
+    case 'split'
+        validateattributes(argument, {'numeric'}, {'scalar', 'integer', '>=', 1, '<=', 3});
+        output = cell(1,size(input.Results,argument));
+        for i = 1:numel(output)
+            output{i} = selectData(input,argument,i);
+        end
+    case 'reduce'
+        validateattributes(argument, {'numeric'}, {'scalar', 'integer', 'positive', 'finite'});
+        output = reduceData(clearMetrics(input), argument, unaligned{1});
+        output = ProcessDataMeta(sources, output, 'reduce', argument, argument);
+        output = keepDecisionLayout(output, unaligned{1});
+        output = ProcessDataMetrics(sources, output, 'reduce', argument);
+    case 'precision'
+        validateattributes(argument, {'numeric'}, {'scalar', 'integer', 'finite'});
+        output = clearMetrics(input);
+        % Round objectives and violations only; keep decisions and times intact.
+        for i = 1:numel(output.Results)
+            if iscell(output.Results(i).Obj)
+                output.Results(i).Obj = cellfun(@(value) round(value, -argument), ...
+                    output.Results(i).Obj, 'UniformOutput', false);
+            else
+                output.Results(i).Obj = round(output.Results(i).Obj, -argument);
+            end
+            output.Results(i).CV = round(output.Results(i).CV, -argument);
+        end
+        output = ProcessDataMeta(sources, output, 'precision', argument, []);
+        output = ProcessDataMetrics(sources, output, 'precision', argument);
+    otherwise
+        error('MToP:UnknownDataOperation', 'Unknown data operation: %s.', operation);
+end
+if nargout > 1
+    if strcmp(operation,'merge')
+        info.Groups = groups;
+        info.Downsampled = downsampled;
+        info.DroppedDec = dropped;
+    else
+        info.Downsampled = strcmp(operation,'reduce') && longest > argument;
+        info.DroppedDec = false;
+    end
+    info.PartialDec = hasDec && missingDec;
+    info.UnalignedDec = any(cellfun(@(mask) any(mask(:)), unaligned));
+end
+end
+
+function data = selectData(input, dimension, index)
+% Slice all record-aligned fields in the same order, including cached metrics.
+data = clearMetrics(input);
+indices = {':',':',':'};
+indices{dimension} = index;
+data.Results = input.Results(indices{:});
+data.RunTimes = input.RunTimes(indices{:});
+switch dimension
+    case 1, data.Problems = input.Problems(index);
+    case 2, data.Algorithms = input.Algorithms(index);
+    case 3, data.Reps = numel(index);
+end
+data = ProcessDataMeta({input},data,'split',dimension,index);
+data = restoreDecisions(data);
+data = ProcessDataMetrics({input},data,'split',dimension,index);
+end
+
+function data = clearMetrics(data)
+% Metrics may depend on all algorithms/repetitions, even when stored per row.
+if isfield(data, 'Metrics')
+    data = rmfield(data, 'Metrics');
+end
+end
+
+function data = reduceData(data, count, unaligned)
+partial = hasPartialDec(data);
+for i = 1:numel(data.Results)
+    record = data.Results(i);
+    original = size(record.CV, 2);
+    if original <= count, continue; end
+    if iscell(record.Obj)
+        record.Obj = cellfun(@(value) SampleDataHistory(value, 1, count), ...
+            record.Obj, 'UniformOutput', false);
+    else
+        record.Obj = SampleDataHistory(record.Obj, 2, count);
+    end
+    record.CV = SampleDataHistory(record.CV, 2, count);
+    % Older GUIs could sample objectives independently of decisions. Keep
+    % the original Dec history if its checkpoint mapping is unknown.
+    if isfield(record, 'Dec') && ~unaligned(i)
+        record.Dec = SampleDataHistory(record.Dec, 2, count);
+    elseif partial && ~unaligned(i)
+        value = data.Meta.PartialDec(i).Value;
+        data.Meta.PartialDec(i).Value = SampleDataHistory(value, 2, count);
+    end
+    data.Results(i) = record;
+end
+end
+
+function data = keepDecisionLayout(data, mask)
+% A reduction can make two independent histories coincidentally equal in
+% length. Preserve that distinction across save/load and later reductions.
+if ~isfield(data.Results,'Dec') || ~any(mask(:)), return; end
+if any(arrayfun(@(r) size(r.Dec,2) == size(r.CV,2), data.Results(mask)))
+    if isfield(data,'Meta') && ~(isstruct(data.Meta) && isscalar(data.Meta))
+        data.Meta = struct('Original', {data.Meta});
+    end
+    data.Meta.UnalignedDec = mask;
+end
+end
+
+function tf = hasPartialDec(data)
+tf = ~isfield(data.Results,'Dec') && isfield(data,'Meta') && isstruct(data.Meta) && ...
+    isscalar(data.Meta) && isfield(data.Meta,'PartialDec') && ...
+    isstruct(data.Meta.PartialDec) && isequal(size(data.Meta.PartialDec),size(data.Results)) && ...
+    all(isfield(data.Meta.PartialDec,{'Position','Value','Unaligned'}));
+end
+
+function data = restoreDecisions(data)
+% A legacy mixed merge omits Results.Dec. Restore the original field once
+% a slice contains only records that had it, including empty Dec arrays.
+if ~hasPartialDec(data), return; end
+part = data.Meta.PartialDec;
+positions = [part.Position];
+if all(positions > 0)
+    [data.Results.Dec] = part.Value;
+    last = numel(fieldnames(data.Results));
+    pos = positions(1);
+    if pos < last
+        data.Results = orderfields(data.Results, [1:pos-1 last pos:last-1]);
+    end
+    data = keepDecisionLayout(data, reshape([part.Unaligned],size(part)));
+elseif any(positions > 0)
+    return;
+end
+data.Meta = rmfield(data.Meta,'PartialDec');
+end
+
+function data = mergeData(inputs, dimension, count, unaligned)
+% Apply the history limit independently to each repetition.
+saveDec = all(cellfun(@(data) isfield(data.Results, 'Dec'), inputs));
+mixed = ~saveDec && any(cellfun(@(d) isfield(d.Results,'Dec') || hasPartialDec(d), inputs));
+records = cell(size(inputs));
+decisions = cell(size(inputs));
+for i = 1:numel(inputs)
+    part = reduceData(clearMetrics(inputs{i}), count, unaligned{i});
+    if mixed
+        if hasPartialDec(part)
+            decisions{i} = part.Meta.PartialDec;
+        elseif isfield(part.Results,'Dec')
+            position = find(strcmp(fieldnames(part.Results),'Dec'));
+            values = reshape({part.Results.Dec},size(part.Results));
+            decisions{i} = struct('Position',position,'Value',values,'Unaligned',num2cell(unaligned{i}));
+            part.Results = rmfield(part.Results, 'Dec');
+        else
+            decisions{i} = repmat(struct('Position',0,'Value',[],'Unaligned',false),size(part.Results));
+        end
+    end
+    records{i} = part.Results;
+end
+data = clearMetrics(inputs{1});
+times = cellfun(@(d) d.RunTimes, inputs, 'UniformOutput', false);
+data.Results = concatenateStructs(records, dimension);
+data.RunTimes = cat(dimension, times{:});
+switch dimension
+    case 1
+        parts = cellfun(@(d) d.Problems(:).', inputs, 'UniformOutput', false);
+        data.Problems = concatenateStructs(parts, 2);
+    case 2
+        parts = cellfun(@(d) d.Algorithms(:).', inputs, 'UniformOutput', false);
+        data.Algorithms = concatenateStructs(parts, 2);
+    case 3
+        for i = 2:numel(inputs)
+            data.Reps = data.Reps + inputs{i}.Reps;
+        end
+end
+data = ProcessDataMeta(inputs, data, 'merge', dimension, count);
+if mixed, data.Meta.PartialDec = cat(dimension, decisions{:}); end
+data = keepDecisionLayout(data, cat(dimension, unaligned{:}));
+data = ProcessDataMetrics(inputs, data, 'merge', dimension, count);
+ValidateMTOData(data);
+end
+
+function combined = concatenateStructs(parts, dimension)
+% Keep the first source's field order and append additional optional fields.
+names = cellfun(@fieldnames, parts, 'UniformOutput', false);
+fields = unique(vertcat(names{:}), 'stable');
+for i = 1:numel(parts)
+    if isequal(names{i}, fields), continue; end
+    part = parts{i};
+    for key = reshape(setdiff(fields, names{i}),1,[])
+        [part.(key{1})] = deal([]);
+    end
+    parts{i} = orderfields(part, fields);
+end
+combined = cat(dimension, parts{:});
+end

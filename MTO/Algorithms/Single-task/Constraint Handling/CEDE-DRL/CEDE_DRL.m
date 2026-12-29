@@ -63,6 +63,10 @@ methods
         obj.EC_Top = str2double(parameter_cell{count}); count = count + 1;
         obj.EC_Cp = str2double(parameter_cell{count}); count = count + 1;
         obj.EC_P = str2double(parameter_cell{count}); count = count + 1;
+        % Earlier direct calls passed nine values without DE_Beta.
+        if numel(parameter_cell) ~= 9
+            obj.DE_Beta = str2double(parameter_cell{count}); count = count + 1;
+        end
         obj.DE_Gama = str2double(parameter_cell{count}); count = count + 1;
         obj.DE_P = str2double(parameter_cell{count}); count = count + 1;
         obj.CO_LP = str2double(parameter_cell{count}); count = count + 1;
@@ -137,7 +141,7 @@ methods
                         tr_y = Data(:, 5:8);
                         [tr_yy, qs] = mapminmax(tr_y'); tr_yy = tr_yy';
                         Params.ps = ps; Params.qs = qs;
-                        [net, Params] = trainmodel(tr_xx, tr_yy, Params);
+                        [net, Params] = CEDE_DRL_TrainModel(tr_xx, tr_yy, Params);
                         model_built = 1;
                         action = randi(num_task);
                     else
@@ -329,7 +333,7 @@ methods
                         tr_yy = Data(:, 5) + gama * max(succ);
                         [tr_yy, qs] = mapminmax(tr_yy'); tr_yy = tr_yy';
                         Params.ps = ps; Params.qs = qs;
-                        net = updatemodel(tr_xx, tr_yy, Params, net);
+                        net = CEDE_DRL_UpdateModel(tr_xx, tr_yy, Params, net);
                         count = 0;
                         % train = train + 1
                     end

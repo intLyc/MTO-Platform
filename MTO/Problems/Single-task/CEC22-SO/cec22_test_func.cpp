@@ -3,17 +3,18 @@
 
 
   1. Run the following command in Matlab window:
-  mex cec22_test_func.cpp -DWINDOWS
+  mto_build_mex('cec22_test_func')
   2. Then you can use the test functions as the following example:
-  f = cec22_func(x,func_num);
+  f = cec22_test_func(x,func_num);
   Here x is a D*pop_size matrix.
 */
 
 // #include <WINDOWS.H>
 #include <stdio.h>
 #include <math.h>
-#include <malloc.h>
+#include <stdlib.h>
 #include <mex.h>
+#include "../../Base/BenchmarkData.h"
 
 double *OShift,*M,*y,*z,*x_bound;
 int ini_flag=0,n_flag,func_flag,*SS;
@@ -75,13 +76,13 @@ void mexFunction (int nlhs, mxArray * plhs[], int nrhs, const mxArray * prhs[])
 	double  *f, *x;
 	if ((nrhs < 2) || (nlhs < 1))
     {
-		mexPrintf ("usage: f = cec22_func(x, func_num);\n");
-		mexErrMsgTxt ("example: f= cec22_func([3.3253000e+000, -1.2835000e+000]', 1);");
+		mexPrintf ("usage: f = cec22_test_func(x, func_num);\n");
+		mexErrMsgTxt ("example: f= cec22_test_func([3.3253000e+000, -1.2835000e+000]', 1);");
     }
 	n = mxGetM (prhs[0]);
 	if (!(n==2||n==10||n==20))
     {
-		mexPrintf ("usage: f = cec22_func(x, func_num);\n");
+		mexPrintf ("usage: f = cec22_test_func(x, func_num);\n");
 		mexErrMsgTxt ("Error: Test functions are only defined for D=2,10,20.");
     }
 	m = mxGetN (prhs[0]);
@@ -89,8 +90,8 @@ void mexFunction (int nlhs, mxArray * plhs[], int nrhs, const mxArray * prhs[])
 	func_num= (int)*mxGetPr (prhs[1]);
 	if (func_num>12)
     {
-		mexPrintf ("usage: f = cec22_func(x, func_num);\n");
-		mexErrMsgTxt ("Error: There are only 10 test functions in this test suite!");
+		mexPrintf ("usage: f = cec22_test_func(x, func_num);\n");
+		mexErrMsgTxt ("Error: There are only 12 test functions in this test suite!");
     }
 
 	plhs[0] = mxCreateDoubleMatrix (1, m, mxREAL);
@@ -119,8 +120,9 @@ void cec22_test_func(double *x, double *f, int nx, int mx,int func_num)
 	{
 		FILE *fpt;
 		char FileName[256];
-		free(M);
-		free(OShift);
+		free(M); M = NULL;
+		free(OShift); OShift = NULL;
+		free(SS); SS = NULL;
 		free(y);
 		free(z);
 		free(x_bound);
@@ -140,12 +142,8 @@ void cec22_test_func(double *x, double *f, int nx, int mx,int func_num)
 		}
 
 		/* Load Matrix M*/
-		sprintf(FileName, "./Problems/Single-task/CEC22-SO/Data/M_%d_D%d.txt", func_num,nx);
-		fpt = fopen(FileName,"r");
-		if (fpt==NULL)
-		{
-		    printf("\n Error: Cannot open M_%d_D%d.txt for reading \n",func_num,nx);
-		}
+		snprintf(FileName, sizeof(FileName), "Data/M_%d_D%d.txt", func_num,nx);
+		fpt = openBenchmarkData(FileName);
 		if (func_num<9)
 		{
 			M=(double*)malloc(nx*nx*sizeof(double));
@@ -169,12 +167,8 @@ void cec22_test_func(double *x, double *f, int nx, int mx,int func_num)
 		fclose(fpt);
 
 		/* Load shift_data */
-		sprintf(FileName, "./Problems/Single-task/CEC22-SO/Data/shift_data_%d.txt", func_num);
-		fpt = fopen(FileName,"r");
-		if (fpt==NULL)
-		{
-			printf("\n Error: Cannot open shift_data_%d.txt for reading \n",func_num);
-		}
+		snprintf(FileName, sizeof(FileName), "Data/shift_data_%d.txt", func_num);
+		fpt = openBenchmarkData(FileName);
 
 		if (func_num<9)
 		{
@@ -215,12 +209,8 @@ void cec22_test_func(double *x, double *f, int nx, int mx,int func_num)
 
 		if (func_num>=6&&func_num<=8)
 		{
-			sprintf(FileName, "./Problems/Single-task/CEC22-SO/Data/shuffle_data_%d_D%d.txt", func_num, nx);
-			fpt = fopen(FileName,"r");
-			if (fpt==NULL)
-			{
-				printf("\n Error: Cannot open shuffle_data_%d_D%d.txt for reading \n", func_num, nx);
-			}
+			snprintf(FileName, sizeof(FileName), "Data/shuffle_data_%d_D%d.txt", func_num, nx);
+			fpt = openBenchmarkData(FileName);
 			SS=(int *)malloc(nx*sizeof(int));
 			if (SS==NULL)
 				printf("\nError: there is insufficient memory available!\n");
@@ -291,7 +281,7 @@ void cec22_test_func(double *x, double *f, int nx, int mx,int func_num)
 			f[i]+=2700.0;
 			break;
 		default:
-			printf("\nError: There are only 10 test functions in this test suite!\n");
+			printf("\nError: There are only 12 test functions in this test suite!\n");
 			f[i] = 0.0;
 			break;
 		}

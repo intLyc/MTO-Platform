@@ -1,5 +1,5 @@
 function [Objs, Con] = messenger(t)
-problem=load('messenger.mat');
+problem=load(fullfile(fileparts(mfilename('fullpath')), '..', 'data', 'messenger.mat'));
 Con = zeros(size(t, 1), 1);
 NP = size(t,1);
 for i = 1 : NP

@@ -1,4 +1,4 @@
-function trans = DA_trans(Ds, Dt, D)
+function trans = CEDA_trans(Ds, Dt, D)
 
 Ds_Dec = Ds.Decs;
 Dt_Dec = Dt.Decs;

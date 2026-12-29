@@ -9,13 +9,33 @@
 
 ### 运行 MTO 平台
 
-- **GUI:** `mto`
-- **命令行示例:**
+在 MATLAB 中进入 `MTO` 目录，按用途选择入口。
+
+| 用途 | 操作 |
+| --- | --- |
+| 打开图形界面 | 运行 [`mto`](../MTO/mto.m) |
+| 使用命令行 | 每个 MATLAB 会话先运行一次 [`mto_setup`](../MTO/mto_setup.m)，加载平台路径后即可调用算法和问题 |
+| 查看示例 | 打开 [`cmd_examples.m`](../MTO/cmd_examples.m)，按需运行单个示例 |
+
+已有实验数据可直接用 `mto_load` 读取，再用 `mto_report` 生成统计表和图形。完整参数与示例见[命令行接口指南](./Command-Line.md)。
+
+v2.0 支持用 [JSON 接口](./Agent.md)发现、检查和执行实验。通过 [外部应用接口](./Applications.md) 可以直接传入目标函数、上下界和约束。用 [复现接口](./Reproducibility.md) 检查已有数据或按种子重跑部分记录。下例只在内存中执行。
+
+```matlab
+mto_setup();
+p = struct('Name','CMT1','N',16,'maxFE',384);
+D = mto_run({'MFEA','MFDE'},p,'Reps',3,'Global_Seed',2333);
+check = mto_replay(D,'Algorithms',1,'Reps',1);
+disp(check.Matched);
+```
+
+原有的命令行调用方式继续可用。
+
 ```matlab
 mto({MFEA, MFDE},{CMT1, CMT2})
 mto({MFEA, MFDE},{CMT1, CMT2}, 5, true, 100, false, 'MTOData.mat', 2333)
 mto({MFEA, MFDE},{CMT1, CMT2}, 'Reps', 5, 'Par_Flag', true)
-````
+```
 
 ### 添加算法
 
@@ -138,6 +158,12 @@ function Tasks = setTasks()
 3. **保存数据:** 选中数据点击 **Save Data**
 4. **数据分割:** 按 Reps / 算法 / 问题
 5. **数据合并:** 按 Reps / 算法 / 问题
+
+旧版和新版的 `MTOData` 可以一起加载。GUI 按数据树顺序合并，自动对齐其他维度中配置相符的条目。只有部分数据匹配时，数据树会显示多个分组并标明输入编号，各组都能保存、拆分和再次合并。例如按算法合并 20 次和 30 次重复实验时，匹配的 20 次合成一组，多出的 10 次单独保留。若一组已记录的种子完整、唯一且是另一组的子集，则按种子对齐，否则沿用记录顺序。配对检验前请核对对应关系。
+
+GUI 合并时沿用组内最短历史长度的采样规则，拆分无法恢复已舍弃的中间时点。建议保留原文件，或通过[命令行接口](./Command-Line.md#combine-runs-across-versions)设置 `'PreserveHistory',true` 保留各次实验的全部记录。部分数据未保存决策变量时，合并结果将已有的决策保存在 `Meta.PartialDec`，拆出全部含决策的分片时恢复 `Results.Dec`。独立采样的旧决策序列保留原值。
+
+新实验默认沿用原字段。在 MATLAB 中执行 `setpref('MToP','SaveMeta',true)` 可让 GUI 额外记录版本、实验设置和已指定的随机种子。该设置跨会话保留，改为 `false` 即可关闭。命令行可单次传入 `'Save_Meta',true`。具体用法见[跨版本数据处理](./Command-Line.md#combine-runs-across-versions)。
 
 ---
 

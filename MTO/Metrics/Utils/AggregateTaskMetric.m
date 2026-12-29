@@ -13,10 +13,11 @@ for p = 1:numel(data.Problems)
     average = aggregate(base.ConvergeData.Y(rows, :, :, :));
     for a = 1:numel(data.Algorithms)
         history = reshape(average(1, a, :, :), data.Reps, []);
-        result = StoreMetricHistory(result, p, a, history, problem.maxFE);
-    end
-    if preserveTaskX
-        result.ConvergeData.X(p, :, :, :) = base.ConvergeData.X(row, :, :, :) * problem.T;
+        baseX = [];
+        if preserveTaskX
+            baseX = base.ConvergeData.X(row, a, :, :) * problem.T;
+        end
+        result = StoreMetricHistory(result, p, a, history, problem.maxFE, data, p, 0, baseX);
     end
     row = row + problem.T;
 end

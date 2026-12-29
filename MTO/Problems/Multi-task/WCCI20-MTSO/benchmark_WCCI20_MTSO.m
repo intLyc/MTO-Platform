@@ -178,7 +178,7 @@ end
 end
 
 function [Obj, Con] = get_func(x, fnc, index, task_id)
-Obj = cec14_func(x', fnc, index, task_id);
+Obj = EvaluateBenchmarkMex(@cec14_func, x', fnc, index, task_id);
 Obj = Obj';
 Con = zeros(size(x, 1), 1);
 end

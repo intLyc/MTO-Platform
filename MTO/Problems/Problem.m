@@ -38,7 +38,7 @@ methods (Abstract)
 end
 
 methods
-    function Prob = Problem(name)
+    function Prob = Problem(name, varargin)
         if nargin > 0 && ~isempty(name)
             Prob.Name = char(name);
         else
@@ -46,7 +46,8 @@ methods
         end
         Prob.M = 1;
         Prob.N = Prob.defaultN;
-        Prob.setTasks();
+        % Let a benchmark restore an instance before its first task setup.
+        Prob.setTasks(varargin{:});
     end
 
     function RunPara = getRunParameter(Prob)

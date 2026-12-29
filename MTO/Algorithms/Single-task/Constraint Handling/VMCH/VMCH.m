@@ -52,6 +52,11 @@ methods
         i = 1;
         Algo.P = str2double(Parameter{i}); i = i + 1;
         Algo.H = str2double(Parameter{i}); i = i + 1;
+        % Earlier direct calls passed seven values without R and A.
+        if numel(Parameter) ~= 7
+            Algo.R = str2double(Parameter{i}); i = i + 1;
+            Algo.A = str2double(Parameter{i}); i = i + 1;
+        end
         Algo.EC_Top = str2double(Parameter{i}); i = i + 1;
         Algo.EC_Alpha = str2double(Parameter{i}); i = i + 1;
         Algo.EC_Cp = str2double(Parameter{i}); i = i + 1;

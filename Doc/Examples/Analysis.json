@@ -1,0 +1,12 @@
+{
+  "Action": "report",
+  "Input": "Benchmark/MTOData.mat",
+  "Metrics": ["Obj", "CV"],
+  "Show": "Mean&Std",
+  "Test": "Wilcoxon Signed-rank (Holm)",
+  "Base": "MFEA",
+  "Formats": ["csv", "tex"],
+  "Plots": ["Convergence"],
+  "FigureFormats": ["png"],
+  "OutputDir": "Analysis"
+}

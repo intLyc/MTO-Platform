@@ -1,9 +1,47 @@
-function result = StoreMetricHistory(result, row, algorithm, values, budget)
+function result = StoreMetricHistory(result, row, algorithm, values, budget, data, p, task, baseX, width)
 % Store a repetitions-by-checkpoints matrix without squeezing singleton axes.
 reps = size(values, 1);
 count = size(values, 2);
 result.TableData(row, algorithm, 1:reps) = values(:, end);
+if nargin >= 9 && ~isempty(baseX)
+    x = reshape(baseX, reps, count);
+else
+    x = repmat((1:count) ./ count .* budget, reps, 1);
+end
+% Legacy archives retain their original coordinates. In mixed datasets
+% replace the estimate only for repetitions with recorded sampling times.
+if nargin >= 8 && isfield(data,'Meta') && isstruct(data.Meta) && isscalar(data.Meta) && ...
+        isfield(data.Meta,'History') && isstruct(data.Meta.History) && ...
+        isequal(size(data.Meta.History),size(data.Results))
+    for r = 1:reps
+        h = data.Meta.History(p,algorithm,r);
+        fe = [];
+        if task > 0 && isfield(h,'TaskCheckpointFE') && isnumeric(h.TaskCheckpointFE) && ...
+                size(h.TaskCheckpointFE,1) == data.Problems(p).T
+            fe = h.TaskCheckpointFE(task,:);
+        elseif isfield(h,'CheckpointFE') && isnumeric(h.CheckpointFE) && isvector(h.CheckpointFE)
+            fe = reshape(h.CheckpointFE,1,[]);
+            % The standard task view uses *average* evaluations per task.
+            if task > 0, fe = fe ./ data.Problems(p).T; end
+        end
+        if isempty(fe) || ~isreal(fe) || any(~isfinite(fe) | fe < 0) || ...
+                any(diff(fe) < 0) || numel(fe) ~= size(data.Results(p,algorithm,r).CV,2)
+            continue;
+        end
+        if count == 1
+            x(r,:) = fe(end);
+        elseif numel(fe) <= count
+            x(r,:) = fe(min(1:count,end));
+        end
+    end
+end
+% Different problems or algorithms may also have unequal histories. Extend
+% only the plotted arrays with the last recorded point, never with zeros.
+if nargin >= 10 && count < width
+    x(:,count+1:width) = repmat(x(:,end),1,width-count);
+    values(:,count+1:width) = repmat(values(:,end),1,width-count);
+    count = width;
+end
 result.ConvergeData.Y(row, algorithm, 1:reps, 1:count) = reshape(values, 1, 1, reps, count);
-x = (1:count) ./ count .* budget;
-result.ConvergeData.X(row, algorithm, 1:reps, 1:count) = repmat(reshape(x, 1, 1, 1, count), 1, 1, reps, 1);
+result.ConvergeData.X(row, algorithm, 1:reps, 1:count) = reshape(x, 1, 1, reps, count);
 end

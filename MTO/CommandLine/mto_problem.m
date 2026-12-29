@@ -1,0 +1,82 @@
+function problem = mto_problem(source, varargin)
+%MTO_PROBLEM Construct a catalog problem or adapt bounded real-space tasks.
+%   P = mto_problem('CMT1','N',16,'maxFE',384);
+%   P = mto_problem(@(X)sum(X.^2,2),[-1 -1],[1 1],'N',20,'maxFE',500);
+%   P = mto_problem(tasks,'Name','Plant','Version','1','InputFiles',{'input.mat'});
+%   Tasks require Fnc, Lb and Ub. Optional task fields are M, Constraint,
+%   Optimum and Vectorized. Use Vectorized=false for one call per sample.
+session = mto_session(); %#ok<NASGU>
+if ischar(source) || isStringScalar(source)
+    parser = inputParser;
+    parser.PartialMatching = false;
+    addParameter(parser,'Parameters',struct());
+    addParameter(parser,'N',[]);
+    addParameter(parser,'maxFE',[]);
+    parse(parser,varargin{:});
+    spec = parser.Results;
+    spec.Name = source;
+    spec = rmfield(spec,parser.UsingDefaults);
+    objects = mto_resolve(spec,'Problems');
+    problem = objects{1};
+    return;
+end
+if isa(source,'function_handle')
+    if numel(varargin) < 2, error('MToP:Bounds','Supply lower and upper bounds.'); end
+    source = struct('Fnc',source,'Lb',varargin{1},'Ub',varargin{2});
+    varargin(1:2) = [];
+end
+if ~isstruct(source) || isempty(source) || ~isvector(source)
+    error('MToP:Tasks','Supply a problem name, a function and bounds, or a task structure array.');
+end
+parser = inputParser;
+parser.PartialMatching = false;
+addParameter(parser,'Name','Application',@(s) (ischar(s) && isrow(s) || isStringScalar(s)) && strlength(s)>0);
+addParameter(parser,'Version','',@(s) ischar(s) || isStringScalar(s));
+addParameter(parser,'InputFiles',{},@(v) ischar(v) || isstring(v) || iscellstr(v));
+addParameter(parser,'N',100);
+addParameter(parser,'maxFE',10000);
+addParameter(parser,'M',1);
+addParameter(parser,'Constraint',[]);
+addParameter(parser,'Optimum',[]);
+addParameter(parser,'Vectorized',true);
+parse(parser,varargin{:});
+opt = parser.Results;
+validateattributes(opt.N,{'numeric'},{'positive','integer','finite','scalar'});
+validateattributes(opt.maxFE,{'numeric'},{'positive','integer','finite','scalar'});
+for f = reshape(cellstr(opt.InputFiles),1,[])
+    if ~isfile(f{1}), error('MToP:MissingFile','Missing application input: %s.',f{1}); end
+end
+tasks = source(:).';
+fields = {'M','Constraint','Optimum','Vectorized'};
+for i = 1:numel(tasks)
+    t = tasks(i);
+    mto_check_fields(t,[{'Fnc','Lb','Ub'},fields],'task');
+    if ~all(isfield(t,{'Fnc','Lb','Ub'})) || ~isa(t.Fnc,'function_handle')
+        error('MToP:TaskFunction','Task %d needs Fnc, Lb and Ub.',i);
+    end
+    for key = fields
+        name = key{1};
+        if ~isfield(t,name) || isempty(t.(name)), tasks(i).(name) = opt.(name); end
+    end
+    t = tasks(i);
+    validateattributes(t.Lb,{'numeric'},{'real','finite','nonempty','vector'});
+    validateattributes(t.Ub,{'numeric'},{'real','finite','vector','numel',numel(t.Lb)});
+    if any(t.Lb(:) > t.Ub(:)), error('MToP:Bounds','Lower bounds exceed upper bounds for task %d.',i); end
+    tasks(i).Lb = double(t.Lb(:).');
+    tasks(i).Ub = double(t.Ub(:).');
+    validateattributes(t.M,{'numeric'},{'scalar','positive','integer','finite'});
+    validateattributes(t.Vectorized,{'logical','numeric'},{'scalar','binary'});
+    if ~isempty(t.Constraint) && ~isa(t.Constraint,'function_handle')
+        error('MToP:TaskConstraint','Supply a constraint handle or [] for task %d.',i);
+    end
+    if isempty(t.Optimum)
+        tasks(i).Optimum = zeros(0,t.M);
+    else
+        validateattributes(t.Optimum,{'numeric'},{'2d','ncols',t.M,'real','finite'});
+    end
+end
+if any([tasks.M] == 1) && any([tasks.M] > 1)
+    error('MToP:MixedObjectives','Use separate problems for single- and multi-objective tasks.');
+end
+problem = FunctionProblem(tasks,opt);
+end

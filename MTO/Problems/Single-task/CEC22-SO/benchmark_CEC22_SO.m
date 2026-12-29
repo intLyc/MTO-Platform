@@ -28,7 +28,7 @@ Tasks.Fnc = @(x)get_func(x, index, g(index));
 end
 
 function [Obj, Con] = get_func(x, index, g)
-Obj = cec22_test_func(x', index) - g;
+Obj = EvaluateBenchmarkMex(@cec22_test_func, x', index) - g;
 Obj = Obj';
 Con = zeros(size(x, 1), 1);
 end

@@ -31,17 +31,19 @@ end
 
 methods
     function Parameter = getParameter(obj)
-        Parameter = {'F: Mutation Factor', num2str(obj.F), ...
-                'CR: Crossover Rate', num2str(obj.CR)};
+        Parameter = {'F: Mutation Factor', CMO_LKT.vectorText(obj.F), ...
+                'CR: Crossover Rate', CMO_LKT.vectorText(obj.CR)};
     end
 
     function obj = setParameter(obj, Parameter)
-        i = 1;
-        obj.F = str2double(Parameter{i}); i = i + 1;
-        obj.CR = str2double(Parameter{i}); i = i + 1;
+        F = CMO_LKT.parameterVector(Parameter{1}, 'F');
+        CR = CMO_LKT.parameterVector(Parameter{2}, 'CR');
+        obj.F = F;
+        obj.CR = CR;
     end
 
     function run(obj, Prob)
+        obj.checkPopulation(Prob.N);
         m1 = 0; m2 = 0;
         % Initialization
         population = Initialization(obj, Prob, Individual);
@@ -196,13 +198,45 @@ methods
             Niche2 = reshape(population{2}, NS, NC)';
 
             [mm1, Niche1] = mutation1_tasks_all_best(Prob, obj, Niche1, epsilon(1));
-            [mm2, Niche1] = mutation2_tasks_all_best(Prob, obj, Niche1, epsilon(2));
+            [mm2, Niche2] = mutation2_tasks_all_best(Prob, obj, Niche2, epsilon(2));
 
             m1 = mm1 + m1; m2 = mm2 + m2;
 
             population{1} = reshape(Niche1', 1, Prob.N);
             population{2} = reshape(Niche2', 1, Prob.N);
 
+        end
+    end
+end
+
+methods (Static)
+    function checkPopulation(N)
+        % Five equal niches, each with a target and three distinct donors.
+        if N < 20 || mod(N, 5) ~= 0
+            error('MToP:PopulationSize', 'CMO_LKT requires N >= 20 divisible by 5.');
+        end
+    end
+
+    function values = parameterVector(values, key)
+        if (ischar(values) && isrow(values)) || isStringScalar(values)
+            text = strtrim(char(values));
+            if startsWith(text, '[') && endsWith(text, ']')
+                text = strtrim(text(2:end-1));
+            end
+            values = str2double(regexp(text, '\s*[,;]\s*|\s+', 'split'));
+        end
+        validateattributes(values, {'numeric'}, {'vector','numel',3,'real','finite'}, 'CMO_LKT', key);
+        if strcmp(key, 'CR')
+            validateattributes(values, {'numeric'}, {'>=',0,'<=',1}, 'CMO_LKT', key);
+        end
+        values = double(values(:).');
+    end
+
+    function text = vectorText(values)
+        % Keep the original GUI format unless it would round a custom value.
+        text = num2str(values);
+        if ~isequal(str2double(strsplit(text)), values)
+            text = strtrim(sprintf('%.17g ', values));
         end
     end
 end

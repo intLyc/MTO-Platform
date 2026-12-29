@@ -9,13 +9,25 @@
 
 ### Run MTO Platform
 
-- **GUI:** `mto`
-- **Command-Line Examples:**
+From the `MTO` directory, run [`mto`](../MTO/mto.m) to open the GUI. For the MATLAB API, run [`mto_setup`](../MTO/mto_setup.m) once per session. Open [`cmd_examples.m`](../MTO/cmd_examples.m) to run individual examples. The [command-line guide](./Command-Line.md) covers batch reports, plots, tests, exports and data processing.
+
+Use the [JSON interface](./Agent.md) for automation and the [application API](./Applications.md) for function handles, bounds and constraints. [Verify a saved run](./Reproducibility.md) or try this example in memory.
+
+```matlab
+mto_setup();
+p = struct('Name','CMT1','N',16,'maxFE',384);
+D = mto_run({'MFEA','MFDE'},p,'Reps',3,'Global_Seed',2333);
+check = mto_replay(D,'Algorithms',1,'Reps',1);
+disp(check.Matched);
+```
+
+Existing command-line calls still work.
+
 ```matlab
 mto({MFEA, MFDE},{CMT1, CMT2})
 mto({MFEA, MFDE},{CMT1, CMT2}, 5, true, 100, false, 'MTOData.mat', 2333)
 mto({MFEA, MFDE},{CMT1, CMT2}, 'Reps', 5, 'Par_Flag', true)
-````
+```
 
 ### Add Your Algorithm
 
@@ -138,6 +150,12 @@ function Tasks = setTasks()
 3. **Save Data:** select and click **Save Data**
 4. **Data Split:** by Reps, Algorithms, Problems
 5. **Data Merge:** by Reps, Algorithms, Problems
+
+Load existing and new `MTOData` files together. The GUI merges in tree order and aligns matching settings on the other axes. If only part of the experiment overlaps, the tree shows separate groups and their input numbers. All groups can be saved, split or combined again. For example, merging algorithms with 20 and 30 repetitions produces a joint group of 20 and a separate group of 10.
+
+The GUI samples combined histories down to the shortest length in each group. Keep the originals or use [the command-line option to keep all checkpoints](./Command-Line.md#combine-runs-across-versions). When only some runs saved decisions, splitting out those runs restores their decisions.
+
+To record extra settings and specified seeds in new GUI runs, use `setpref('MToP','SaveMeta',true)`. This preference persists across sessions and defaults to off. Set it to `false` to disable it.
 
 ---
 

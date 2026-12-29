@@ -9,6 +9,14 @@ result.ConvergeData.Y = [];
 result.ParetoData.Obj = {};
 result.ParetoData.Optimum = [];
 if any([data.Problems.M] <= 1), return; end
+if parallel
+    workerPaths = ParallelMTOPath(); %#ok<NASGU>
+end
+% If any archive has only final objectives, the only common comparison
+% is the final population. Keep previously cached curves and raw CV intact.
+finalOnly = any(arrayfun(@(r) size(r.CV, 2) > 1 && size(r.Obj{1}, 1) == 1, data.Results(:)));
+width = 1;
+if ~finalOnly, width = max(arrayfun(@(r) size(r.CV, 2), data.Results(:))); end
 row = 1;
 for p = 1:numel(data.Problems)
     problem = data.Problems(p);
@@ -25,17 +33,26 @@ for p = 1:numel(data.Problems)
             fronts = cell(1, data.Reps);
             if parallel
                 parfor r = 1:data.Reps
-                    [histories{r}, fronts{r}] = evaluateHistory(records(r), tasks, evaluate);
+                    [histories{r}, fronts{r}] = evaluateHistory(records(r), tasks, evaluate, finalOnly);
                 end
             else
                 for r = 1:data.Reps
-                    [histories{r}, fronts{r}] = evaluateHistory(records(r), tasks, evaluate);
+                    [histories{r}, fronts{r}] = evaluateHistory(records(r), tasks, evaluate, finalOnly);
+                end
+            end
+            % Pad scores only. Re-evaluating the last front could consume RNG.
+            count = max(cellfun(@numel, histories));
+            for r = 1:data.Reps
+                if numel(histories{r}) < count
+                    histories{r}(end+1:count) = histories{r}(end);
                 end
             end
             values = vertcat(histories{:});
             budget = problem.maxFE;
             if ~competitive, budget = budget / problem.T; end
-            result = StoreMetricHistory(result, row, a, values, budget);
+            task = 0;
+            if ~competitive, task = group; end
+            result = StoreMetricHistory(result, row, a, values, budget, data, p, task, [], width);
             result.ParetoData.Obj(row, a, 1:data.Reps) = reshape(fronts, 1, 1, []);
         end
         result.ParetoData.Optimum{row} = reference;
@@ -44,11 +61,13 @@ for p = 1:numel(data.Problems)
 end
 end
 
-function [values, front] = evaluateHistory(record, tasks, evaluate)
+function [values, front] = evaluateHistory(record, tasks, evaluate, finalOnly)
 count = size(record.CV, 2);
-values = zeros(1, count);
-for g = 1:count
+first = 1;
+if finalOnly, first = count; end
+values = zeros(1, count - first + 1);
+for g = first:count
     front = NondominatedMetricFront(ReadFeasibleMetricFront(record, tasks, g));
-    values(g) = evaluate(front);
+    values(g - first + 1) = evaluate(front);
 end
 end

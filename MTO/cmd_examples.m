@@ -1,5 +1,8 @@
 %% MTO/cmd_examples.m
 % Examples of using MToP in command-line mode
+% Examples 1-4 include custom plots. Example 5 analyzes an existing MAT file.
+% See Doc/Agent.md, Doc/Applications.md and Doc/Command-Line.md for v2.0.
+% Run a section separately to avoid starting other examples.
 
 %------------------------------- Copyright --------------------------------
 % Copyright (c) Yanchi Li. You are free to use the MToP for research
@@ -320,3 +323,40 @@ for i = 1:size(result4.ParetoData.Obj, 1)
 end
 
 disp('=== All experiments completed successfully. ===');
+
+%% Example 5: Analyze the file from Example 4 without rerunning the optimizers
+% Run this section independently from MTO. Set source to your own MAT file.
+mto_setup();
+source = fullfile(pwd, 'MTODataSaved.mat');
+data = mto_load(source);
+[metric, data] = mto_metric(data, 'IGD');
+comparison = mto_table(metric, 'Show', 'Mean&Std', ...
+    'Test', 'Wilcoxon Signed-rank (Holm)', 'Base', 'MO-MFEA');
+disp(comparison.DisplayData);
+% Use a new output directory for each report. The following calls are optional.
+% mto_export(comparison, 'Results/IGD.tex');
+% mto_plot(metric, 'Pareto', 'Visible', 'off', 'Save', 'Results/front.pdf');
+% report = mto_report(data, 'Metrics', {'IGD','HV'}, 'Base', 'MO-MFEA', ...
+%     'Test', comparison.Test, 'Show', comparison.Show, ...
+%     'Plots', {'Convergence','Pareto'}, 'OutputDir', 'Results/Report');
+
+
+%% Example 6: A small in-memory comparison and selected replay
+mto_setup();
+spec = struct('Name','CMT1','N',16,'maxFE',384);
+D = mto_run({'MFEA','MFDE'},spec,'Reps',3,'Global_Seed',2333,'Save_Dec',true);
+info = mto_inspect(D);
+verification = mto_replay(D,'Algorithms','MFEA','Reps',1);
+disp(verification.Matched);
+
+%% Example 7: Direct solver call with an external objective
+mto_setup();
+[x,f,info] = mto_solve('DE',@(X) sum(X.^2,2),[-1 -1],[1 1], ...
+    'N',16,'maxFE',384,'Global_Seed',2333);
+disp([x,f,info.FE]);
+
+%% Example 8: Agent capabilities and dry run without writing files
+mto_setup();
+api = mto_agent();
+plan = mto_agent(api.Result.Example);
+disp(plan.Result);

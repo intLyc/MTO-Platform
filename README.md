@@ -1,7 +1,7 @@
 # Multitask Optimization Platform (MToP)
 
 [![](https://img.shields.io/badge/Download-Latest-green)](https://github.com/intLyc/MTO-Platform/archive/refs/heads/master.zip)
-[![](https://img.shields.io/badge/Release-v1.12-orange)](#release-highlights-of-mtop-v112)
+[![](https://img.shields.io/badge/Release-v2.0-orange)](#release-highlights-of-mtop-v20)
 [![](https://img.shields.io/badge/Matlab-%3E%3DR2022b-blue)](#mto-platform)
 
 [![GitHub Repo stars](https://img.shields.io/github/stars/intLyc/MTO-Platform?style=social)](#mto-platform)
@@ -10,7 +10,7 @@
 
 <img src="./Doc/ReadmeFigure/CMT-LandScape.png" width="200px"><img src="./Doc/ReadmeFigure/MaT-LandScape.png" width="200px"><img src="./Doc/ReadmeFigure/CpMT-LandScape.png" width="200px">
 
-We introduce the multitask benchmarking platform, named **MToP**, for evolutionary multitasking:
+**MToP** is a MATLAB platform for evolutionary multitasking. Run benchmarks in the GUI, call an optimizer from another application, or let an LLM agent validate, run and replay experiments through JSON.
 
 - 50+ multitask evolutionary algorithms for multitask optimization
 - 50+ single-task evolutionary algorithms that can handle multitask optimization problems
@@ -18,7 +18,31 @@ We introduce the multitask benchmarking platform, named **MToP**, for evolutiona
 - 150+ classical single-task optimization benchmark problems
 - 20+ performance metrics covering single- and multi-objective optimization
 
-MToP is a user-friendly tool with a graphical user interface that makes it easy to analyze results, export data, and plot schematics. More importantly, MToP is extensible, allowing users to develop new algorithms and define new problems.
+### Get started
+
+Start in the `MTO` directory in MATLAB.
+
+| Goal | Entry point |
+| --- | --- |
+| Open the GUI | Run [`mto`](./MTO/mto.m). Existing `mto(algorithms,problems,...)` calls still run experiments. |
+| Use the MATLAB API | Run [`mto_setup`](./MTO/mto_setup.m) once per session to add the platform folders. |
+| Explore examples | Open [`cmd_examples.m`](./MTO/cmd_examples.m) and run one section at a time. |
+
+This short experiment runs in memory and checks one repetition.
+
+```matlab
+mto_setup();
+p = struct('Name','CMT1','N',16,'maxFE',384);
+D = mto_run({'MFEA','MFDE'},p,'Reps',3,'Global_Seed',2333,'Save_Dec',true);
+T = mto_table(mto_metric(D,'Obj'),'Show','Mean&Std');
+disp(T.DisplayData);
+check = mto_replay(D,'Algorithms','MFEA','Reps',1);
+disp(check.Matched);
+```
+
+- **LLM agents** can call `mto_agent()` to discover the interface. [Run a JSON experiment and analysis](./Doc/Agent.md).
+- **External applications** can pass functions, bounds and constraints directly to [`mto_solve`](./Doc/Applications.md). Use `mto_evaluate` to call benchmarks from your own solver.
+- **Existing experiments** can be inspected, combined and analyzed without rerunning them. [Check source metadata and replay conditions](./Doc/Reproducibility.md).
 
 ### 📄 Documents
 
@@ -27,6 +51,8 @@ MToP is a user-friendly tool with a graphical user interface that makes it easy 
 
 [**[User Guide]**](./Doc/User-Guide.md)
 : Brief guide on how to use MToP.
+
+[**[Command-Line API]**](./Doc/Command-Line.md) — Run experiments, process MAT files and generate GUI-style reports from MATLAB or a batch job.
 
 [**[Algorithms]**](./Doc/Algorithms.md)
 : Algorithms by objective and task type, with years, venues, source links, and inline BibTeX.
@@ -50,7 +76,7 @@ In order to enhance reproducibility and avoid unnecessary repeated experiments, 
 - MATLAB R2022b or later.
 - Statistics and Machine Learning Toolbox. MToP algorithms, problems, and metrics use functions such as `pdist2`, `mvnpdf`, `ranksum`, and `lhsdesign`.
 - Parallel Computing Toolbox is optional and is only needed when parallel experiment or metric calculation is enabled.
-- Some problem suites have additional dependencies. For example, policy-search problems require a compatible Python environment and the packages listed in their local `requirements.txt`; see the README in the corresponding problem directory.
+- Some problem suites have additional dependencies. See [native benchmark setup](./Doc/Command-Line.md#native-benchmarks) for CEC binaries. Policy-search problems require a compatible Python environment and the packages listed in their local `requirements.txt`.
 
 
 ## Copyright
@@ -84,38 +110,32 @@ In order to enhance reproducibility and avoid unnecessary repeated experiments, 
 
 <img src="./Doc/ReadmeFigure/MToP-QQ-Group.jpg" width="150px">
 
-## Release Highlights of MToP v1.12
+## Release Highlights of MToP v2.0
 
-**New Algorithms** 🆕
+**LLM agents and external applications**
 
-- [GemNES](./MTO/Algorithms/Multi-task/Many-task/GemNES/GemNES.m) for single-objective many-task optimization (ICLR 2027)
-- AMES-RET, ATNG-SNES, AMTES-KG, ABoKTDE, and AMFEA for asynchronous optimization on task streams
-- AMTEA-MS and GL-LERC for sequential transfer from completed tasks
+- [`mto_agent`](./Doc/Agent.md) lets agents discover algorithms, problems and parameters, validate configurations, run benchmarks and generate reports through JSON. Jobs that write files also save a manifest with the request, warnings and output paths.
+- [`mto_solve`](./Doc/Applications.md) accepts objectives, bounds and constraints from an external application. Use `mto_run` for comparisons or `mto_evaluate` to test your own solver on MToP benchmarks.
 
-**New Problems** 📊
+**Reproducible experiments and data compatibility**
 
-- [MaT-Brax](./MTO/Problems/Policy%20Search/MaT-Brax/Readme.md), a policy search benchmark with 10 continuous-control tasks and vectorized policy evaluation in JAX and Brax
+- New runs can record parameters, seeds, evaluation counts at each checkpoint and code versions. [Inspect and replay](./Doc/Reproducibility.md) selected runs to compare objectives, constraint violations and saved decisions.
+- [Merge and split](./Doc/Command-Line.md#combine-runs-across-versions) historical and new `MTOData` by problem, algorithm or repetition. MToP aligns matching configurations, keeps unmatched runs in separate groups and tracks available decisions through repeated splits and merges.
+- Seeded serial and parallel runs now use Threefry. The same seed can yield different results across releases. See [changes affecting earlier results](./Doc/Reproducibility.md#changes-affecting-earlier-results).
 
-**GUI and Statistical Analysis** ✨
+**Command line, GUI and analysis**
 
-- Filter algorithms by publication year and combine the Stream, Constrained, and Competitive filters in the Test and Experiment modules
-- Stop paused runs directly in either module
-- Add optional Holm correction to Wilcoxon rank-sum and signed-rank tests for comparisons against the selected baseline within each row
-- Report Holm-adjusted post hoc p-values for Friedman tests and improve the handling of ties and failed runs in [statistical comparisons](./MTO/GUI/Utils/Statistics/README.md)
+- The [MATLAB API](./Doc/Command-Line.md) provides GUI-style plots, statistical tests, tables and batch exports. Existing `mto(...)` and `MTO_CMD(...)` calls remain available.
+- Filter algorithms by year, combine task filters and stop paused runs in the GUI. Both interfaces support [Holm corrections](./MTO/Shared/Statistics/README.md) for Wilcoxon and Friedman comparisons and exact four-objective hypervolume.
 
-**Metrics, Performance, and Bug Fixes** ⚡
+**New algorithms and benchmarks**
 
-- Compute exact hypervolume for four objectives and improve `Obj_MTS` normalization when objective values are nearly identical
-- Reduce repeated path setup and catalog scans at startup, preallocate command-line results, and avoid redundant work when recording checkpoints and saving GUI experiments
-- Validate loaded `MTOData` and keep `Obj`, `CV`, and `Dec` aligned when repetitions have different history lengths
-- Skip nonpositive values on logarithmic convergence plots and omit confidence bands for single runs
+- Added [GemNES](./MTO/Algorithms/Multi-task/Many-task/GemNES/GemNES.m) for many-task optimization, AMES-RET, ATNG-SNES, AMTES-KG, ABoKTDE and AMFEA for asynchronous task streams, and AMTEA-MS and GL-LERC for sequential transfer.
+- [MaT-Brax](./MTO/Problems/Policy%20Search/MaT-Brax/Readme.md) adds 10 continuous-control tasks with vectorized policy evaluation in JAX and Brax.
 
-**Documentation** 📄
+**Performance and fixes**
 
-- Replace the PDF tables with searchable [algorithm](./Doc/Algorithms.md), [problem](./Doc/Problems.md), and [metric](./Doc/Metrics.md) catalogs with source links and BibTeX entries
-
-**Reproducibility note** — Seeded GUI and command-line experiments now use the Threefry random number generator in both serial and parallel runs. The same seed can produce different results than in v1.11.
-
+- Reduced startup, checkpoint and saving overhead. Fixed parameter assignment, training function conflicts, small-population indexing and CMO-LKT mutation. Native benchmarks now locate data when called from other working directories.
 
 ## Release Highlights of MToP v1.11
 

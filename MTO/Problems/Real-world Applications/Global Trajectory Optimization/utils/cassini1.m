@@ -1,5 +1,5 @@
 function [Objs, Con] = cassini1(t)
-problem=load('cassini1.mat');
+problem=load(fullfile(fileparts(mfilename('fullpath')), '..', 'data', 'cassini1.mat'));
 Con = zeros(size(t, 1), 1);
 NP = size(t,1);
 for i = 1 : NP

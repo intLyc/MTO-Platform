@@ -11,9 +11,7 @@ for i = 1:size(Niche1, 1)
     worst1 = worst;
 
     weidu_number = floor(Prob.D(1) * obj.FE / Prob.maxFE); % %维度随着进化逐渐增加
-    if weidu_number == 0
-        weidu_number = 1;
-    end
+    weidu_number = min(Prob.D(1), max(1, weidu_number));
     weidu = randperm(Prob.D(1), weidu_number);
     worst1.Dec(weidu) = bestt.Dec(weidu);
     worst1 = obj.Evaluation(worst1, Prob, 1);

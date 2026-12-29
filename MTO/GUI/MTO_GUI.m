@@ -2,7 +2,7 @@ classdef MTO_GUI < matlab.apps.AppBase
 
     % Properties that correspond to app components
     properties (Access = public)
-        MToPv112UIFigure             matlab.ui.Figure
+        MToPUIFigure                 matlab.ui.Figure
         MTOPlatformGridLayout        matlab.ui.container.GridLayout
         MTOPlatformTabGroup          matlab.ui.container.TabGroup
         TestModuleTab                matlab.ui.container.Tab
@@ -171,7 +171,7 @@ classdef MTO_GUI < matlab.apps.AppBase
         ProbLoad % cell of problems loaded from folder
         MetricLoad % cell of metrics loaded from folder
 
-        % Plot appearance is configured in GUI/PlotFunctions/PlotStyle.m.
+        % Plot appearance is configured in Shared/Plotting/PlotStyle.m.
 
         % Test Module
         TData % data
@@ -212,30 +212,12 @@ classdef MTO_GUI < matlab.apps.AppBase
 
         function [read_list, year_map] = readList(app, folder_name, label_str, excluded)
             if nargin < 4, excluded = {}; end
-            read_list = {};
-            year_map = containers.Map('KeyType', 'char', 'ValueType', 'char');
             root = fullfile(fileparts(mfilename('fullpath')), folder_name);
-            folders = split(genpath(root), pathsep);
-            for i = 1:numel(folders)
-                if isempty(folders{i}), continue; end
-                files = dir(fullfile(folders{i}, '*.m'));
-                for j = 1:numel(files)
-                    fid = fopen(fullfile(files(j).folder, files(j).name), 'r');
-                    if fid < 0, continue; end
-                    cleanup = onCleanup(@() fclose(fid));
-                    fgetl(fid); header = fgetl(fid); clear cleanup;
-                    if MatchCatalogLabels(header, label_str, excluded)
-                        name = files(j).name(1:end-2);
-                        read_list{end+1} = name;
-                        if nargout > 1
-                            token = regexp(header, '<Year:\s*((?:19|20)\d{2})>', 'tokens', 'once');
-                            if isempty(token), year_map(name) = '';
-                            else, year_map(name) = token{1}; end
-                        end
-                    end
-                end
+            if nargout > 1
+                [read_list, year_map] = ReadPlatformCatalog(root, label_str, excluded);
+            else
+                read_list = ReadPlatformCatalog(root, label_str, excluded);
             end
-            read_list = unique(read_list, 'stable');
         end
 
         function labels = getDataLabels(app, MTOData)
@@ -359,6 +341,8 @@ classdef MTO_GUI < matlab.apps.AppBase
             app.readMetric(label_str);
             app.EDataTypeDropDown.Items(:) = [];
             items = ['Reps', app.MetricLoad];
+            cached = CachedMetricNames(app.EData);
+            items = [items, setdiff(cached, items, 'stable')];
             app.EDataTypeDropDown.Items = strrep(items, '_', '-');
             app.EDataTypeDropDown.ItemsData = items;
         end
@@ -430,12 +414,12 @@ classdef MTO_GUI < matlab.apps.AppBase
                 report = sprintf('Identifier: %s\n\n%s', exception.identifier, report);
             end
             fprintf(2, '\n%s\n%s\n', title, report);
-            uialert(app.MToPv112UIFigure, report, title, 'Icon', 'error', 'Interpreter', 'none');
+            uialert(app.MToPUIFigure, report, title, 'Icon', 'error', 'Interpreter', 'none');
         end
 
         % Restore controls after completion, errors, or user cancellation.
         function finishRun(app, module)
-            if ~isvalid(app) || ~isgraphics(app.MToPv112UIFigure), return; end
+            if ~isvalid(app) || ~isgraphics(app.MToPUIFigure), return; end
             if strcmp(module, 'Test')
                 app.TPauseButton.Text = 'Pause';
                 app.TStopFlag = false;
@@ -519,20 +503,26 @@ classdef MTO_GUI < matlab.apps.AppBase
             reps = numel(seeds);
             results = cell(1, reps);
             runTimes = zeros(1, reps);
+            recordHistory = ispref('MToP', 'SaveMeta') && isequal(getpref('MToP', 'SaveMeta'), true);
 
             if app.EParallelCheckBox.Value
                 futures = parallel.FevalFuture.empty;
                 try
                     for rep = 1:reps
-                        futures(rep) = parfeval(@parRun, 1, algorithm, problem, seeds(rep));
+                        futures(rep) = parfeval(@parRun, 1 + recordHistory, algorithm, problem, seeds(rep));
                     end
                     completed = 0;
                     while completed < reps
                         drawnow('limitrate');
                         app.EcheckPauseStopStatus();
-                        [rep, result] = fetchNext(futures, 0.01);
+                        if recordHistory
+                            [rep, result, history] = fetchNext(futures, 0.01);
+                        else
+                            [rep, result] = fetchNext(futures, 0.01);
+                        end
                         if isempty(rep), continue; end
                         results{rep} = ConvertExperimentResult(result, max(problem.M) > 1);
+                        if recordHistory, results{rep}.History = history; end
                         runTimes(rep) = seconds(futures(rep).FinishDateTime - futures(rep).StartDateTime);
                         completed = completed + 1;
                         app.ETableReps(prob, algo) = completed;
@@ -555,8 +545,13 @@ classdef MTO_GUI < matlab.apps.AppBase
                     algorithm.Check_Status_Fn = @app.EcheckPauseStopStatus;
                     algorithm.run(problem);
                     algorithm.Check_Status_Fn = @emptyFn;
-                    result = algorithm.getResult(problem);
+                    if recordHistory
+                        [result, history] = GetExperimentResult(algorithm, problem);
+                    else
+                        result = algorithm.getResult(problem);
+                    end
                     results{rep} = ConvertExperimentResult(result, max(problem.M) > 1);
+                    if recordHistory, results{rep}.History = history; end
                     runTimes(rep) = toc(startTime);
                     app.ETableReps(prob, algo) = rep;
                     app.EupdateTableReps();
@@ -677,24 +672,8 @@ classdef MTO_GUI < matlab.apps.AppBase
                     app.EupdateTableTest();
                     app.EupdateTableHighlight();
                 otherwise
-                    is_calculate = true;
-                    if isfield(app.EData, 'Metrics')
-                        metric_idx = find(ismember({app.EData.Metrics.Name}, app.EDataTypeDropDown.Value));
-                        if ~isempty(metric_idx)
-                            is_calculate = false;
-                        end
-                    end
-                    if is_calculate
-                        result = feval(app.EDataTypeDropDown.Value, app.EData, app.EParallelCheckBox.Value);
-                        metric.Name = app.EDataTypeDropDown.Value;
-                        metric.Result = result;
-                        if ~isfield(app.EData, 'Metrics')
-                            app.EData.Metrics = struct.empty();
-                        end
-                        app.EData.Metrics = [app.EData.Metrics, metric];
-                    else
-                        result = app.EData.Metrics(metric_idx).Result;
-                    end
+                    [result, app.EData] = ResolveExperimentMetric(app.EData, ...
+                        app.EDataTypeDropDown.Value, app.EParallelCheckBox.Value);
                     if isfield(result, 'ConvergeData')
                         app.EResultConvergeData = result.ConvergeData;
                     else
@@ -740,46 +719,8 @@ classdef MTO_GUI < matlab.apps.AppBase
             app.ETableData = [];
             app.ETableView = {};
 
-            switch show_type
-                case 'Mean' % Mean
-                    data_mean = mean(table_data, 3, 'omitnan');
-                    app.ETableData = data_mean;
-                    app.ETableView = sprintfc(format_str, data_mean);
-                case 'Mean&Std' % Mean&Std
-                    data_mean = mean(table_data, 3, 'omitnan');
-                    data_std = std(table_data, 0, 3, 'omitnan');
-                    app.ETableData = data_mean;
-                    x = zeros([size(data_mean, 1), 2*size(data_mean, 2)]);
-                    x(:, 1:2:end) = data_mean;
-                    x(:, 2:2:end) = data_std;
-                    app.ETableView = sprintfc(format_str, x);
-                case 'Std'
-                    data_std = std(table_data, 0, 3, 'omitnan');
-                    app.ETableData = data_std;
-                    app.ETableView = sprintfc(format_str, data_std);
-                case 'Median'
-                    data_median = median(table_data, 3, 'omitnan');
-                    app.ETableData = data_median;
-                    app.ETableView = sprintfc(format_str, data_median);
-                case 'Best'
-                    if app.EMetricMin
-                        data_best = min(table_data, [], 3);
-                    else
-                        data_best = max(table_data, [], 3);
-                    end
-                    app.ETableData = data_best;
-                    app.ETableView = sprintfc(format_str, data_best);
-                case 'Worst'
-                    data_nan = max(isnan(table_data), [], 3);
-                    if app.EMetricMin
-                        data_worst = max(table_data, [], 3);
-                    else
-                        data_worst = min(table_data, [], 3);
-                    end
-                    data_worst(data_nan == 1) = NaN;
-                    app.ETableData = data_worst;
-                    app.ETableView = sprintfc(format_str, data_worst);
-            end
+            [app.ETableData, app.ETableView] = SummarizeExperimentTable( ...
+                table_data, app.EMetricMin, show_type, format_str);
             app.EUITable.Data = app.ETableView;
             drawnow;
             app.EupdateTableHighlight();
@@ -790,97 +731,11 @@ classdef MTO_GUI < matlab.apps.AppBase
         end
 
         function EupdateTableHighlight(app)
-            % update table highlight
-
-            % highlight best value
-            app.EUITable.removeStyle();
-            app.EHighlightMatrix = zeros(size(app.EUITable.DisplayData));
-            high_color = uistyle('BackgroundColor', [0.67,0.95,0.67]);
-            font_bold = uistyle('FontWeight', 'bold');
-            low_color = uistyle('BackgroundColor', [1.00,0.60,0.60]);
-            if strcmp(app.EDataTypeDropDown.Value, 'Reps') || isempty(app.ETableData) || size(app.ETableData, 2) <= 1
-                drawnow;
-                return;
-            end
-            best_matrix = [];
-            worst_matrix = [];
-
-            for row_i = 1:size(app.ETableData, 1)
-                if strcmp(app.EHighlightTypeDropDown.Value, 'None')
-                    drawnow;
-                    return;
-                end
-                % best
-                if ~(sum(isnan(app.ETableData(row_i, :))) == size(app.ETableData, 2))
-                    temp_data = app.ETableData(row_i, :);
-                    if app.EMetricMin
-                        best_data = min(temp_data);
-                    else
-                        best_data = max(temp_data);
-                    end
-                    temp_idx = find(temp_data == best_data)';
-                    row_idx = ones(length(temp_idx),1) .* row_i;
-                    best_matrix = [best_matrix; [row_idx, temp_idx]];
-                    app.EHighlightMatrix(row_idx, temp_idx) = 1;
-                end
-                % worst
-                if strcmp(app.EHighlightTypeDropDown.Value, 'Best&Worst')
-                    isnan_temp = isnan(app.ETableData(row_i, :));
-                    if sum(isnan_temp)
-                        temp_idx = find(isnan_temp)';
-                        row_idx = ones(length(temp_idx),1) .* row_i;
-                        worst_matrix = [worst_matrix; [row_idx, temp_idx]];
-                    else
-                        if app.EMetricMin
-                            worst_data = max(app.ETableData(row_i, :));
-                        else
-                            worst_data = min(app.ETableData(row_i, :));
-                        end
-                        temp_idx = find(temp_data == worst_data)';
-                        row_idx = ones(length(temp_idx),1) .* row_i;
-                        worst_matrix = [worst_matrix; [row_idx, temp_idx]];
-                    end
-                end
-            end
-            if size(app.EUITable.Data, 1) == size(app.ETableData, 1) + 2
-                % Friedman test
-                temp_data = app.EUITable.Data(end-1,:);
-                temp_data = cell2mat(cellfun(@str2double, temp_data, 'UniformOutput', false));
-                best_data = min(temp_data);
-                temp_idx = find(temp_data == best_data)';
-                temp_x = repmat(size(app.ETableData, 1) + 1, length(temp_idx), 1);
-                best_matrix = [best_matrix; [temp_x, temp_idx]];
-                app.EHighlightMatrix(size(app.ETableData, 1) + 1, temp_idx) = 1;
-            end
-            if ~isempty(worst_matrix)
-                app.EUITable.addStyle(low_color, 'cell', worst_matrix);
-            end
-            if ~isempty(best_matrix)
-                app.EUITable.addStyle(high_color, 'cell', best_matrix);
-                app.EUITable.addStyle(font_bold, 'cell', best_matrix);
-            end
-            drawnow;
+            HighlightExperimentTable(app);
         end
 
         function EresetFormat(app)
-            format_str = app.EDataFormatEditField.Value;
-
-            switch app.EShowTypeDropDown.Value
-                case 'Mean'
-                    format_str = '%.4e';
-                case 'Mean&Std'
-                    format_str = '%.4e (%.2e)';
-                case 'Std'
-                    format_str = '%.2e';
-                case 'Median'
-                    format_str = '%.4e';
-                case 'Best'
-                    format_str = '%.4e';
-                case 'Worst'
-                    format_str = '%.4e';
-            end
-
-            app.EDataFormatEditField.Value = format_str;
+            app.EDataFormatEditField.Value = ExperimentTableFormat(app.EShowTypeDropDown.Value);
         end
 
         function nodes = DselectedData(app, minimum)
@@ -888,7 +743,7 @@ classdef MTO_GUI < matlab.apps.AppBase
             nodes = app.DDataTree.Children;
             nodes = nodes(ismember(nodes, app.DDataTree.SelectedNodes));
             if numel(nodes) < minimum
-                uialert(app.MToPv112UIFigure, ...
+                uialert(app.MToPUIFigure, ...
                     sprintf('Select at least %d data node(s).', minimum), ...
                     'Data selection', 'Icon', 'warning');
                 nodes = nodes([]);
@@ -902,8 +757,16 @@ classdef MTO_GUI < matlab.apps.AppBase
             if strcmp(operation, 'merge')
                 try
                     inputs = arrayfun(@(node) node.NodeData, nodes, 'UniformOutput', false);
-                    data = ProcessMTOData(inputs, operation, argument);
-                    app.DputDataNode(['data (Merge ', labels{argument}, ')'], data);
+                    [data, info] = ProcessMTOData(inputs, operation, argument);
+                    if iscell(data)
+                        for j = 1:numel(data)
+                            label = sprintf('data (Merge %s, group %d/%d, inputs %s)', ...
+                                labels{argument}, j, numel(data), mat2str(info.Groups(j).Inputs));
+                            app.DputDataNode(label, data{j});
+                        end
+                    else
+                        app.DputDataNode(['data (Merge ', labels{argument}, ')'], data);
+                    end
                 catch ME
                     app.showError(ME, 'Data merge failed');
                 end
@@ -914,7 +777,7 @@ classdef MTO_GUI < matlab.apps.AppBase
                     output = ProcessMTOData(nodes(i).NodeData, operation, argument);
                     if strcmp(operation, 'split')
                         if numel(output) == 1
-                            uialert(app.MToPv112UIFigure, ...
+                            uialert(app.MToPUIFigure, ...
                                 ['Only one ', lower(labels{argument}), ' entry in ', nodes(i).Text, '.'], ...
                                 'Data split', 'Icon', 'warning');
                             continue;
@@ -972,7 +835,7 @@ classdef MTO_GUI < matlab.apps.AppBase
         function DsaveData(app, MTOData)
             [file, folder] = uiputfile('MTOData.mat');
             if isequal(file, 0), return; end
-            save(fullfile(folder, file), 'MTOData');
+            WriteMTOData(MTOData, fullfile(folder, file));
         end
 
     end
@@ -983,12 +846,11 @@ classdef MTO_GUI < matlab.apps.AppBase
 
         % Code that executes after component creation
         function startupFcn(app)
-            platformPath = genpath(fileparts(fileparts(mfilename('fullpath'))));
-            if startsWith(path, platformPath)
-                rehash;
-            else
-                addpath(platformPath);
+            root = fileparts(fileparts(mfilename('fullpath')));
+            if ~strcmp(which('mto_setup'), fullfile(root, 'mto_setup.m'))
+                addpath(root);
             end
+            mto_setup();
             app.TSampleNumberEditField.Limits = [1, Inf];
             app.TSampleNumberEditField.RoundFractionalValues = 'on';
             % Item clicks also load the first filtered choice when Value has not changed.
@@ -1108,7 +970,7 @@ classdef MTO_GUI < matlab.apps.AppBase
             % start this test
 
             if isempty(app.TAlgorithmTree.Children) || isempty(app.TProblemTree.Children)
-                uialert(app.MToPv112UIFigure, 'Please select an algorithm and a problem.', ...
+                uialert(app.MToPUIFigure, 'Please select an algorithm and a problem.', ...
                     'Cannot start', 'Icon', 'warning');
                 return;
             end
@@ -1322,7 +1184,7 @@ classdef MTO_GUI < matlab.apps.AppBase
         % Button pushed function: EStartButton
         function EStartButtonPushed(app, event)
             if isempty(app.EAlgorithmsTree.Children) || isempty(app.EProblemsTree.Children)
-                uialert(app.MToPv112UIFigure, ...
+                uialert(app.MToPUIFigure, ...
                     'Please select at least one algorithm and one problem.', ...
                     'Experiment', 'Icon', 'warning');
                 return;
@@ -1332,6 +1194,9 @@ classdef MTO_GUI < matlab.apps.AppBase
             cleanup = onCleanup(@() app.finishRun('Experiment')); %#ok<NASGU>
             try
                 app.EStopFlag = false;
+                if app.EParallelCheckBox.Value
+                    workerPaths = ParallelMTOPath(); %#ok<NASGU>
+                end
                 MTOData = app.EcreateExperimentData();
                 problems = MTOData.Problems;
                 algorithms = MTOData.Algorithms;
@@ -1352,12 +1217,31 @@ classdef MTO_GUI < matlab.apps.AppBase
                     seeds = app.ERngSeedEditField.Value + (0:MTOData.Reps-1);
                 end
 
+                meta = [];
+                if ispref('MToP', 'SaveMeta') && isequal(getpref('MToP', 'SaveMeta'), true)
+                    recordedSeeds = [];
+                    if app.ERngSeedCheckBox.Value, recordedSeeds = seeds; end
+                    meta = CreateExperimentMeta(MTOData, {app.EProblemsTree.Children.NodeData}, ...
+                        {app.EAlgorithmsTree.Children.NodeData}, 'GUI', recordedSeeds, ...
+                        app.EParallelCheckBox.Value, app.EResultsNumEditField.Value, app.ESaveDecCheckBox.Value);
+                end
                 startTime = tic;
                 Results = struct([]);
                 for prob = 1:prob_num
                     for algo = 1:algo_num
                         app.EcheckPauseStopStatus();
                         [results, runTimes] = app.ErunRepetitions(prob, algo, seeds);
+                        if isfield(results, 'History')
+                            histories = reshape([results.History], 1, 1, []);
+                            results = rmfield(results, 'History');
+                            if ~isempty(meta)
+                                if prob == 1 && algo == 1
+                                    meta.History = histories;
+                                else
+                                    meta.History(prob, algo, :) = histories;
+                                end
+                            end
+                        end
                         if isempty(Results)
                             Results = reshape(results, 1, 1, []);
                         else
@@ -1374,11 +1258,21 @@ classdef MTO_GUI < matlab.apps.AppBase
                             else
                                 columns = 1:algo;
                             end
-                            Results(prob, columns, :) = MakeGenEqual(Results(prob, columns, :));
+                            if ~isempty(meta) && isfield(meta, 'History')
+                                [Results(prob, columns, :), meta.History(prob, columns, :)] = ...
+                                    MakeGenEqual(Results(prob, columns, :), meta.History(prob, columns, :));
+                            else
+                                Results(prob, columns, :) = MakeGenEqual(Results(prob, columns, :));
+                            end
                             MTOData.Results = Results;
                             MTOData.Problems = problems(1:prob);
                             MTOData.Algorithms = algorithms(1:algo);
-                            save('MTOData_Temp', 'MTOData');
+                            if ~isempty(meta)
+                                MTOData.Meta = meta;
+                                MTOData.Meta.Experiment.Problems = meta.Experiment.Problems(1:prob);
+                                MTOData.Meta.Experiment.Algorithms = meta.Experiment.Algorithms(1:algo);
+                            end
+                            WriteMTOData(MTOData, 'MTOData_Temp');
                             app.EData = MTOData;
                         end
                     end
@@ -1386,7 +1280,7 @@ classdef MTO_GUI < matlab.apps.AppBase
 
                 app.EloadMetric(app.getDataLabels(MTOData));
                 msg = ['All Use Time: ', char(duration([0, 0, toc(startTime)]))];
-                uiconfirm(app.MToPv112UIFigure, msg, 'success', 'Icon', 'success');
+                uiconfirm(app.MToPUIFigure, msg, 'success', 'Icon', 'success');
                 app.EreloadTableData();
             catch ME
                 if ~strcmp(ME.message, 'User Stop')
@@ -1401,7 +1295,7 @@ classdef MTO_GUI < matlab.apps.AppBase
 
             if strcmp(app.EPauseButton.Text, 'Pause')
                 msg = 'Are you sure to pause the experiment?';
-                selection = uiconfirm(app.MToPv112UIFigure, msg, 'Confirm Pause', ...
+                selection = uiconfirm(app.MToPUIFigure, msg, 'Confirm Pause', ...
                                      'Options', {'Confirm', 'Cancel'}, ...
                                      'DefaultOption', 'Cancel', ...
                                      'Icon', 'warning'); % 'warning' might be more appropriate than 'success'
@@ -1420,7 +1314,7 @@ classdef MTO_GUI < matlab.apps.AppBase
             % stop this experiment
 
             msg = 'Are you sure to stop the experiment?';
-            selection = uiconfirm(app.MToPv112UIFigure, msg, 'Confirm Stop', ...
+            selection = uiconfirm(app.MToPUIFigure, msg, 'Confirm Stop', ...
                                  'Options', {'Confirm', 'Cancel'}, ...
                                  'DefaultOption', 'Cancel', ...
                                  'Icon', 'warning'); % 'warning' might be more appropriate than 'success'
@@ -1439,7 +1333,7 @@ classdef MTO_GUI < matlab.apps.AppBase
             algo_selected = app.EAlgorithmsTree.SelectedNodes;
             if isempty(algo_selected)
                 msg = 'Select Algorithm node in tree first';
-                uiconfirm(app.MToPv112UIFigure, msg, 'error', 'Icon','warning');
+                uiconfirm(app.MToPUIFigure, msg, 'error', 'Icon','warning');
             end
 
             for i = 1:length(algo_selected)
@@ -1481,7 +1375,7 @@ classdef MTO_GUI < matlab.apps.AppBase
             % Get selected problem nodes
             selected_nodes = app.EProblemsTree.SelectedNodes;
             if isempty(selected_nodes)
-                uialert(app.MToPv112UIFigure, ...
+                uialert(app.MToPUIFigure, ...
                     'No nodes selected. Please select at least one problem node.', ...
                     'Warning', 'Icon', 'warning');
                 return;
@@ -1496,7 +1390,7 @@ classdef MTO_GUI < matlab.apps.AppBase
             end
         
             if isempty(prob_nodes)
-                uialert(app.MToPv112UIFigure, ...
+                uialert(app.MToPUIFigure, ...
                     'No top-level problem nodes selected. Please select proper problem nodes.', ...
                     'Warning', 'Icon', 'warning');
                 return;
@@ -1553,7 +1447,7 @@ classdef MTO_GUI < matlab.apps.AppBase
             prob_selected = app.EProblemsTree.SelectedNodes;
             if isempty(prob_selected)
                 msg = 'Select Problem node in tree first';
-                uiconfirm(app.MToPv112UIFigure, msg, 'error', 'Icon','warning');
+                uiconfirm(app.MToPUIFigure, msg, 'error', 'Icon','warning');
             end
 
             for i = 1:length(prob_selected)
@@ -1579,15 +1473,15 @@ classdef MTO_GUI < matlab.apps.AppBase
             % check data
             if isempty(app.EData)
                 msg = 'Please run experiment first';
-                uiconfirm(app.MToPv112UIFigure, msg, 'error', 'Icon','warning');
+                uiconfirm(app.MToPUIFigure, msg, 'error', 'Icon','warning');
                 return;
             end
 
             % check selected file name
-            app.MToPv112UIFigure.Visible = 'off';
+            app.MToPUIFigure.Visible = 'off';
             [file_name, dir_name] = uiputfile('MTOData.mat');
-            app.MToPv112UIFigure.Visible = 'on';
-            figure(app.MToPv112UIFigure);
+            app.MToPUIFigure.Visible = 'on';
+            figure(app.MToPUIFigure);
             drawnow;
             
             if file_name == 0
@@ -1595,8 +1489,7 @@ classdef MTO_GUI < matlab.apps.AppBase
             end
 
             % save data
-            MTOData = app.EData;
-            save([dir_name, file_name], 'MTOData');
+            WriteMTOData(app.EData, fullfile(dir_name, file_name));
         end
 
         % Value changed function: EDataTypeDropDown
@@ -1637,14 +1530,10 @@ classdef MTO_GUI < matlab.apps.AppBase
             [file_name, pathname] = uigetfile('*.mat', 'Select Data', './');
             if isequal(file_name, 0), return; end
             try
-                loaded = load(fullfile(pathname, file_name), 'MTOData');
-                if ~isfield(loaded, 'MTOData')
-                    error('MToP:MissingData', 'The file does not contain MTOData.');
-                end
-                ValidateMTOData(loaded.MTOData);
-                labels = app.getDataLabels(loaded.MTOData);
-                names = {loaded.MTOData.Algorithms.Name};
-                app.EData = loaded.MTOData;
+                data = ReadMTOData(fullfile(pathname, file_name));
+                labels = app.getDataLabels(data);
+                names = {data.Algorithms.Name};
+                app.EData = data;
                 app.EloadMetric(labels);
                 app.ETableReps = app.EData.Reps * ones(numel(app.EData.Problems), numel(app.EData.Algorithms));
                 app.EresetTableAlgorithmDropDown(names);
@@ -1657,7 +1546,7 @@ classdef MTO_GUI < matlab.apps.AppBase
         % Button pushed function: ESaveTableButton
         function ESaveTableButtonPushed(app, event)
             msg = 'Select Export Type';
-            selection = uiconfirm(app.MToPv112UIFigure, msg, 'Export', ...
+            selection = uiconfirm(app.MToPUIFigure, msg, 'Export', ...
                                  'Options', {'Current Table (tex, xlsx, csv)', 'IOHanalyzer Data (csv)', 'Best Dec/PopDecs (mat)', 'Cancel'}, ...
                                  'DefaultOption', 'Cancel', 'Icon', 'question');
 
@@ -1666,50 +1555,27 @@ classdef MTO_GUI < matlab.apps.AppBase
     
                 % check selected file name
                 filter = {'*.tex'; '*.xlsx';'*.csv';};
-                app.MToPv112UIFigure.Visible = 'off';
+                app.MToPUIFigure.Visible = 'off';
                 [file_name, dir_name] = uiputfile(filter);
-                app.MToPv112UIFigure.Visible = 'on';
-                figure(app.MToPv112UIFigure);
+                app.MToPUIFigure.Visible = 'on';
+                figure(app.MToPUIFigure);
                 drawnow;
                 
                 if file_name == 0
                     return;
                 end
-                if contains(file_name, 'tex')
-                    hl = zeros(size(app.EUITable.Data));
-                    if ~strcmp(app.EHighlightTypeDropDown.Value, 'None')
-                        hl = app.EHighlightMatrix;
-                    end
-                    input.data = app.EUITable.Data;
-                    input.hl = hl;
-                    input.tableColLabels = app.EUITable.ColumnName(1:size(input.data, 2));
-                    input.tableRowLabels = app.EUITable.RowName(1:size(input.data, 1))';
-                    input.tableColumnAlignment = 'c';
-                    input.tableBorders = 0;
-                    input.dataNanString = '-';
-                    input.booktabs = 1;
-                    latex = latexTable(input);
-                    fid=fopen([dir_name, file_name],'w');
-                    [nrows, ncols] = size(latex);
-                    for row = 1:nrows
-                        fprintf(fid,'%s\n',latex{row,:});
-                    end
-                    fclose(fid);
-                else
-                    row_name = app.EUITable.RowName(1:size(app.EUITable.Data, 1));
-                    column_name = app.EUITable.ColumnName(1:size(app.EUITable.Data, 2))';
-                    cell_out = [[{''}; row_name], [column_name; app.EUITable.Data]];
-                    writecell(cell_out, [dir_name, file_name]);
-                end
+                WriteExperimentTable(fullfile(dir_name, file_name), app.EUITable.Data, ...
+                    app.EUITable.RowName, app.EUITable.ColumnName, app.EHighlightMatrix, ...
+                    app.EHighlightTypeDropDown.Value, contains(file_name, 'tex'));
             elseif contains(selection, 'IOHanalyzer')
                 % save current metric convergence
 
                  % check selected file name
                 filter = {'*.csv';};
-                app.MToPv112UIFigure.Visible = 'off';
+                app.MToPUIFigure.Visible = 'off';
                 [file_name, dir_name] = uiputfile(filter);
-                app.MToPv112UIFigure.Visible = 'on';
-                figure(app.MToPv112UIFigure);
+                app.MToPUIFigure.Visible = 'on';
+                figure(app.MToPUIFigure);
                 drawnow;
                 
                 if file_name == 0
@@ -1717,7 +1583,7 @@ classdef MTO_GUI < matlab.apps.AppBase
                 end
                 if ~isfield(app.EData, 'Metrics') || isempty(app.EData.Metrics)
                     msg = 'No metric data in current results!';
-                    uiconfirm(app.MToPv112UIFigure, msg, 'warning', 'Icon', 'warning');
+                    uiconfirm(app.MToPUIFigure, msg, 'warning', 'Icon', 'warning');
                     return;
                 end
                 metric_idx = find(ismember({app.EData.Metrics.Name}, app.EDataTypeDropDown.Value));
@@ -1728,21 +1594,21 @@ classdef MTO_GUI < matlab.apps.AppBase
 
                 if ~isfield(app.EData.Results(1), 'Dec')
                     msg = 'No decision variable data in current results!';
-                    uiconfirm(app.MToPv112UIFigure, msg, 'warning', 'Icon', 'warning');
+                    uiconfirm(app.MToPUIFigure, msg, 'warning', 'Icon', 'warning');
                     return;
                 end
                 if contains(app.EDataTypeDropDown.Value, 'Reps') || ...
                         contains(app.EDataTypeDropDown.Value, 'Time')
                     msg = 'Please select metric data';
-                    uiconfirm(app.MToPv112UIFigure, msg, 'warning', 'Icon', 'warning');
+                    uiconfirm(app.MToPUIFigure, msg, 'warning', 'Icon', 'warning');
                     return;
                 end
                 % check selected file name
                 filter = {'*.mat'; };
-                app.MToPv112UIFigure.Visible = 'off';
+                app.MToPUIFigure.Visible = 'off';
                 [file_name, dir_name] = uiputfile(filter);
-                app.MToPv112UIFigure.Visible = 'on';
-                figure(app.MToPv112UIFigure);
+                app.MToPUIFigure.Visible = 'on';
+                figure(app.MToPUIFigure);
                 drawnow;
 
                 if file_name == 0
@@ -1824,13 +1690,9 @@ classdef MTO_GUI < matlab.apps.AppBase
             if ischar(files), files = {files}; end
             for i = 1:numel(files)
                 try
-                    loaded = load(fullfile(folder, files{i}), 'MTOData');
-                    if ~isfield(loaded, 'MTOData')
-                        error('MToP:MissingData', '%s does not contain MTOData.', files{i});
-                    end
-                    ValidateMTOData(loaded.MTOData);
+                    data = ReadMTOData(fullfile(folder, files{i}));
                     [~, name] = fileparts(files{i});
-                    app.DputDataNode(name, loaded.MTOData);
+                    app.DputDataNode(name, data);
                 catch ME
                     app.showError(ME, ['Data load failed: ', files{i}]);
                 end
@@ -1962,11 +1824,13 @@ classdef MTO_GUI < matlab.apps.AppBase
         % Value changed function: EYearDropDown
         function EYearDropDownValueChanged(app, event)
             app.EloadAlgoProb();
+            
         end
 
         % Value changed function: TYearDropDown
         function TYearDropDownValueChanged(app, event)
             app.TloadAlgoProb();
+            
         end
     end
 
@@ -1976,14 +1840,14 @@ classdef MTO_GUI < matlab.apps.AppBase
         % Create UIFigure and components
         function createComponents(app)
 
-            % Create MToPv112UIFigure and hide until all components are created
-            app.MToPv112UIFigure = uifigure('Visible', 'off');
-            app.MToPv112UIFigure.Color = [1 1 1];
-            app.MToPv112UIFigure.Position = [100 100 1045 744];
-            app.MToPv112UIFigure.Name = 'MToP v1.12';
+            % Create MToPUIFigure and hide until all components are created
+            app.MToPUIFigure = uifigure('Visible', 'off');
+            app.MToPUIFigure.Color = [1 1 1];
+            app.MToPUIFigure.Position = [100 100 1045 744];
+            app.MToPUIFigure.Name = 'MToP v2.0';
 
             % Create MTOPlatformGridLayout
-            app.MTOPlatformGridLayout = uigridlayout(app.MToPv112UIFigure);
+            app.MTOPlatformGridLayout = uigridlayout(app.MToPUIFigure);
             app.MTOPlatformGridLayout.ColumnWidth = {'1x'};
             app.MTOPlatformGridLayout.RowHeight = {'1x'};
             app.MTOPlatformGridLayout.ColumnSpacing = 5;
@@ -3321,7 +3185,7 @@ classdef MTO_GUI < matlab.apps.AppBase
             app.DDataTree.Layout.Column = 1;
 
             % Create DDataContextMenu
-            app.DDataContextMenu = uicontextmenu(app.MToPv112UIFigure);
+            app.DDataContextMenu = uicontextmenu(app.MToPUIFigure);
             app.DDataContextMenu.ContextMenuOpeningFcn = createCallbackFcn(app, @DDataContextMenuOpening, true);
 
             % Create DDataSelectAllMenu
@@ -3333,7 +3197,7 @@ classdef MTO_GUI < matlab.apps.AppBase
             app.DDataTree.ContextMenu = app.DDataContextMenu;
 
             % Create SelectedAlgoContextMenu
-            app.SelectedAlgoContextMenu = uicontextmenu(app.MToPv112UIFigure);
+            app.SelectedAlgoContextMenu = uicontextmenu(app.MToPUIFigure);
 
             % Create SelectedAlgoSelectAllMenu
             app.SelectedAlgoSelectAllMenu = uimenu(app.SelectedAlgoContextMenu);
@@ -3345,7 +3209,7 @@ classdef MTO_GUI < matlab.apps.AppBase
             app.EAlgorithmsTree.ContextMenu = app.SelectedAlgoContextMenu;
 
             % Create SelectedProbContextMenu
-            app.SelectedProbContextMenu = uicontextmenu(app.MToPv112UIFigure);
+            app.SelectedProbContextMenu = uicontextmenu(app.MToPUIFigure);
 
             % Create SelectedProbSelectAllMenu
             app.SelectedProbSelectAllMenu = uimenu(app.SelectedProbContextMenu);
@@ -3363,7 +3227,7 @@ classdef MTO_GUI < matlab.apps.AppBase
             app.EProblemsTree.ContextMenu = app.SelectedProbContextMenu;
 
             % Create AlgorithmsContextMenu
-            app.AlgorithmsContextMenu = uicontextmenu(app.MToPv112UIFigure);
+            app.AlgorithmsContextMenu = uicontextmenu(app.MToPUIFigure);
 
             % Create AlgorithmsSelectAllMenu
             app.AlgorithmsSelectAllMenu = uimenu(app.AlgorithmsContextMenu);
@@ -3381,7 +3245,7 @@ classdef MTO_GUI < matlab.apps.AppBase
             app.EAlgorithmsListBox.ContextMenu = app.AlgorithmsContextMenu;
 
             % Create ProblemsContextMenu
-            app.ProblemsContextMenu = uicontextmenu(app.MToPv112UIFigure);
+            app.ProblemsContextMenu = uicontextmenu(app.MToPUIFigure);
 
             % Create ProblemsSelectAllMenu
             app.ProblemsSelectAllMenu = uimenu(app.ProblemsContextMenu);
@@ -3399,7 +3263,7 @@ classdef MTO_GUI < matlab.apps.AppBase
             app.EProblemsListBox.ContextMenu = app.ProblemsContextMenu;
 
             % Show the figure after all components are created
-            app.MToPv112UIFigure.Visible = 'on';
+            app.MToPUIFigure.Visible = 'on';
         end
     end
 
@@ -3413,7 +3277,7 @@ classdef MTO_GUI < matlab.apps.AppBase
             createComponents(app)
 
             % Register the app with App Designer
-            registerApp(app, app.MToPv112UIFigure)
+            registerApp(app, app.MToPUIFigure)
 
             % Execute the startup function
             runStartupFcn(app, @startupFcn)
@@ -3427,7 +3291,7 @@ classdef MTO_GUI < matlab.apps.AppBase
         function delete(app)
 
             % Delete UIFigure when app is deleted
-            delete(app.MToPv112UIFigure)
+            delete(app.MToPUIFigure)
         end
     end
 end

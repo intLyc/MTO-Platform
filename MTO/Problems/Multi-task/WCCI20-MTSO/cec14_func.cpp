@@ -3,7 +3,7 @@
   Jane Jing Liang (email: liangjing@zzu.edu.cn) 
   Dec. 20th 2013
   1. Run the following command in Matlab window:
-  mex cec14_func.cpp -DWINDOWS
+  mto_build_mex('cec14_func')
   2. Then you can use the test functions as the following example:
   f = cec14_func(x,func_num); 
   Here x is a D*pop_size matrix.
@@ -13,6 +13,7 @@
 #include <math.h>
 // #include <malloc.h>
 #include <mex.h>
+#include "../../Base/BenchmarkData.h"
 
 double *OShift, *M, *y, *z, *x_bound;
 int ini_flag = 0, n_flag, func_flag, benchmark_flag, task_flag, *SS;
@@ -123,8 +124,9 @@ void cec14_test_func(double *x, double *f, int nx, int mx, int func_num, int ben
 	{
 		FILE *fpt;
 		char FileName[256];
-		free(M);
-		free(OShift);
+		free(M); M = NULL;
+		free(OShift); OShift = NULL;
+		free(SS); SS = NULL;
 		free(y);
 		free(z);
 		free(x_bound);
@@ -147,13 +149,9 @@ void cec14_test_func(double *x, double *f, int nx, int mx, int func_num, int ben
 			printf("\nError: functions in [23, 30] are not available.\n");
 		}
 		/* Load Matrix M*/
-		sprintf(FileName, "./Problems/Multi-task/WCCI20-MTSO/Tasks/benchmark_%d/matrix_%d", benchmark_id, task_id);
+		snprintf(FileName, sizeof(FileName), "Tasks/benchmark_%d/matrix_%d", benchmark_id, task_id);
 		//        printf("matrix: %s\n", FileName);
-		fpt = fopen(FileName, "r");
-		if (fpt == NULL)
-		{
-			printf("\n Error: Cannot open input file for reading \n");
-		}
+		fpt = openBenchmarkData(FileName);
 		if (func_num < 23)
 		{
 			M = (double *)malloc(nx * nx * sizeof(double));
@@ -183,13 +181,9 @@ void cec14_test_func(double *x, double *f, int nx, int mx, int func_num, int ben
 		//         }
 		//         printf("\n");
 		/* Load shift_data */
-		sprintf(FileName, "./Problems/Multi-task/WCCI20-MTSO/Tasks/benchmark_%d/bias_%d", benchmark_id, task_id);
+		snprintf(FileName, sizeof(FileName), "Tasks/benchmark_%d/bias_%d", benchmark_id, task_id);
 		//        printf("shift: %s\n", FileName);
-		fpt = fopen(FileName, "r");
-		if (fpt == NULL)
-		{
-			printf("\n Error: Cannot open input file for reading \n");
-		}
+		fpt = openBenchmarkData(FileName);
 
 		if (func_num < 23)
 		{
@@ -228,12 +222,8 @@ void cec14_test_func(double *x, double *f, int nx, int mx, int func_num, int ben
 
 		if (func_num >= 17 && func_num <= 22)
 		{
-			sprintf(FileName, "./Problems/Multi-task/WCCI20-MTSO/Tasks/shuffle/shuffle_data_%d_D%d.txt", func_num, nx);
-			fpt = fopen(FileName, "r");
-			if (fpt == NULL)
-			{
-				printf("\n Error: Cannot open input file for reading \n");
-			}
+			snprintf(FileName, sizeof(FileName), "Tasks/shuffle/shuffle_data_%d_D%d.txt", func_num, nx);
+			fpt = openBenchmarkData(FileName);
 			SS = (int *)malloc(nx * sizeof(int));
 			if (SS == NULL)
 				printf("\nError: there is insufficient memory available!\n");
@@ -245,12 +235,8 @@ void cec14_test_func(double *x, double *f, int nx, int mx, int func_num, int ben
 		}
 		else if (func_num == 29 || func_num == 30)
 		{
-			sprintf(FileName, "./Problems/Multi-task/WCCI20-MTSO/Tasks/shuffle/shuffle_data_%d_D%d.txt", func_num, nx);
-			fpt = fopen(FileName, "r");
-			if (fpt == NULL)
-			{
-				printf("\n Error: Cannot open input file for reading \n");
-			}
+			snprintf(FileName, sizeof(FileName), "Tasks/shuffle/shuffle_data_%d_D%d.txt", func_num, nx);
+			fpt = openBenchmarkData(FileName);
 			SS = (int *)malloc(nx * cf_num * sizeof(int));
 			if (SS == NULL)
 				printf("\nError: there is insufficient memory available!\n");

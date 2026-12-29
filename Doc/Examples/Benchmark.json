@@ -1,0 +1,14 @@
+{
+  "Action": "run",
+  "Algorithms": [
+    {"Name": "MFEA", "Parameters": {"RMP": 0.3}},
+    {"Name": "MFDE"}
+  ],
+  "Problems": [{"Name": "CMT1", "N": 16, "maxFE": 384}],
+  "Reps": 3,
+  "Global_Seed": 2333,
+  "Results_Num": 7,
+  "Save_Dec": true,
+  "Par_Flag": false,
+  "OutputDir": "Benchmark"
+}

@@ -40,14 +40,7 @@ if isempty(available)
     return;
 end
 
-source = zeros(1, resultNum);
-lastSource = available(1);
-for k = 1:resultNum
-    if any(available == k)
-        lastSource = k;
-    end
-    source(k) = lastSource;
-end
+source = BufferedResultIndices(resultNum, available);
 Result = Algo.Result_Buffer(:, source);
 
 if max(Prob.M) > 1

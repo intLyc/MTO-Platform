@@ -39,9 +39,17 @@ properties
     Gen = 100
 end
 
+properties (SetAccess = private)
+    TaskParameters
+end
+
+properties (Access = private)
+    FixedInstance = false
+end
+
 methods
-    function Prob = PKACP(name)
-        Prob = Prob@Problem(name);
+    function Prob = PKACP(varargin)
+        Prob = Prob@Problem(varargin{:});
         Prob.maxFE = Prob.Ntask * Prob.N * Prob.Gen;
     end
 
@@ -66,19 +74,33 @@ methods
         end
     end
 
-    function setTasks(Prob)
+    function setTasks(Prob, instance)
+        if nargin > 1
+            validateattributes(instance, {'numeric'}, {'nonempty','real','finite','size',[NaN 2]});
+            Prob.TaskParameters = instance;
+            Prob.Ntask = size(instance,1);
+            Prob.FixedInstance = true;
+        end
         Prob.maxFE = Prob.Ntask * Prob.N * Prob.Gen;
         Prob.T = Prob.Ntask;
-        file_dir = fileparts(mfilename('fullpath'));
-        file_name = [file_dir, '/cvt_d', num2str(Prob.Dim), '_nt', num2str(Prob.Ntask), '.mat'];
-        if exist(file_name, 'file')
-            load(file_name);
+        if Prob.FixedInstance
+            % Replay the recorded arm tasks without consulting the local cache.
+            task_para = Prob.TaskParameters;
+            if size(task_para,1) ~= Prob.T
+                error('MToP:TaskInstance','PKACP requires one parameter pair per task.');
+            end
         else
-            samples = 50 * Prob.Ntask;
-            x = rand(samples, 2);
-            [Idx, C] = kmeans(x, Prob.Ntask);
-            task_para = C;
-            save(file_name, 'task_para');
+            file_dir = fileparts(mfilename('fullpath'));
+            file_name = fullfile(file_dir, ['cvt_d', num2str(Prob.Dim), '_nt', num2str(Prob.Ntask), '.mat']);
+            if isfile(file_name)
+                load(file_name, 'task_para');
+            else
+                samples = 50 * Prob.Ntask;
+                x = rand(samples, 2);
+                [~, task_para] = kmeans(x, Prob.Ntask);
+                save(file_name, 'task_para');
+            end
+            Prob.TaskParameters = task_para;
         end
 
         Prob.D = [];

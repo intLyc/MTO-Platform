@@ -1,6 +1,6 @@
 function [problem,lb,ub,D,fn,k]=dataload(i)
     testname={'cassini1','cassini2','gtoc1','rosetta','sagas','messenger','messengerfull'};
-    problem=load([testname{i} '.mat']);
+    problem=load(fullfile(fileparts(mfilename('fullpath')), '..', 'data', [testname{i} '.mat']));
     k=zeros(1,2);
     if i==1 || i==3
         lb=problem.MGAproblem.bounds.lower;

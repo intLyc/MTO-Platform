@@ -32,7 +32,7 @@ methods
     end
 
     function Algo = setParameter(Algo, Parameter)
-        Algo.LP = str2double(Parameter{i}); i = i + 1;
+        Algo.LP = str2double(Parameter{1});
     end
 
     function run(Algo, Prob)

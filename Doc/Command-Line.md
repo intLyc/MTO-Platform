@@ -1,0 +1,202 @@
+# MToP command-line API
+
+Use MATLAB R2022b or later and the [platform requirements](../README.md#requirements). Start in the repository's `MTO` directory. Run `mto_setup` once per session. It adds the platform folders without opening a window, changing directories or saving the MATLAB path.
+
+## Choose an interface
+
+| Task | Entry point |
+| --- | --- |
+| Run in memory from configurations or objects | [mto_run](Applications.md#run-multiple-tasks-or-compare-algorithms) |
+| Solve an application or evaluate a benchmark | [mto_solve, mto_problem, mto_bounds, mto_evaluate](Applications.md) |
+| Analyze a numeric results array | [mto_result](Applications.md#analyze-values-from-an-external-optimizer) |
+| Discover, validate and execute JSON jobs | [mto_agent, mto_validate, mto_doctor](Agent.md) |
+| Check or compile CEC benchmarks | [mto_doctor, mto_build_mex](#native-benchmarks) |
+| Check archived results and reconstruct a selected run | [mto_inspect, mto_replay](Reproducibility.md) |
+| Launch the GUI or run older scripts | [mto, MTO_CMD](#existing-entry-points) |
+
+The new run API uses Reps=1, Results_Num=50, Global_Seed=2333, Save_Meta=true, Save_Dec=false and Par_Flag=false by default. It returns a dataset in memory. Supply Save_Name for a MAT file. Overwrite and Verbose default to false. To avoid a persistent platform path in an external project, add only the absolute `MTO/CommandLine` directory for `mto_run`, `mto_solve`, `mto_problem` or `mto_agent`.
+
+For parallel runs, make the same MToP installation and benchmark data accessible to each worker. MToP temporarily adds missing paths on process workers and restores them after the job. Worker timing uses seconds per repetition and excludes pool startup. Use a process pool for native benchmarks and third-party libraries that require separate processes.
+
+## Run a small experiment
+
+The following example creates a new temporary directory, runs two algorithms on one two-task problem and saves a report. The small budget is for checking the workflow.
+
+```matlab
+mto_setup();
+out = tempname;
+mkdir(out);
+p = CEC17_MTMO1_CI_HS();
+p.N = 16;
+p.maxFE = 192;
+file = fullfile(out, 'Comparison.mat');
+D = mto({NSGA_II(), MO_MFEA()}, {p}, 'Reps', 3, 'Results_Num', 5, ...
+    'Save_Dec', false, 'Global_Seed', 2333, 'Save_Name', file);
+
+[report, D] = mto_report(D, 'Metrics', {'IGD','HV'}, ...
+    'Show', 'Mean&Std', 'Test', 'Wilcoxon Signed-rank (Holm)', ...
+    'Base', 'MO-MFEA', 'Formats', {'tex','xlsx','csv'}, ...
+    'Plots', {'Convergence','Pareto'}, 'Mode', 'Log Range', ...
+    'FigureFormats', {'pdf','png'}, 'Visible', 'off', 'OutputDir', out);
+disp(report.Files);
+mto_save(D, fullfile(out, 'WithMetrics.mat'));
+```
+
+To analyze an existing run, pass its filename to `mto_report` or use `D = mto_load(file)`. For a single-objective experiment choose `'Obj'` instead of `'IGD'` or `'HV'`. The report defaults to Obj for single-objective problems and IGD for multi-objective problems. Choose compatible metrics for every problem in a dataset.
+
+### Running from a shell or an agent
+
+Run this from `MTO` with a valid single-objective file. Use a fresh output directory or explicitly request replacement.
+
+```sh
+matlab -batch "mto_setup; r = mto_report('Comparison.mat','Metrics','Obj','Test','Friedman (mean)','OutputDir','Results'); disp(r.SummaryFile)"
+```
+
+Read `Summary.json` for the metric order, cache hits, table contents, statistical results, absolute output paths and skipped plots. Nonfinite numeric values are JSON nulls. `Report.mat` contains the MATLAB variable `report` with the original numeric values. Both files describe the analysis. Save the second output separately with `mto_save` to retain populations and metric caches in a GUI-readable file.
+
+- `Tables/` contains the requested GUI-style tables. The default format is CSV.
+- `Statistics/` contains numeric CSVs when a test returns statistics. The Test menu defaults to `None` in tables and reports.
+- `Figures/` contains the requested plots. Reports default to no plots, hidden rendering, and PDF when plots are requested. The report records unavailable plots in `Skipped`. A direct request for an unsupported plot raises an error.
+- Errors propagate to MATLAB batch jobs. New writers create parent directories and reject existing files by default. Pass `'Overwrite',true` to replace the requested files. For an existing XLSX workbook, this replaces the entire first worksheet and keeps the other sheets. A failed job can leave individual files behind. Use a new directory for each job.
+
+## Existing entry points
+
+`mto` still launches the GUI. `mto(algorithms,problems,...)` and [`MTO_CMD`](../MTO/CommandLine/MTO_CMD.m) still accept positional arguments and name-value pairs. The runner moved from `MTO/GUI` to `MTO/CommandLine`. Use `mto_setup` or add the complete platform tree. Use single-quoted option names for the legacy runner. It retains its original save behavior, including overwriting `MTOData.mat` by default. The `mto` entry point changes the current directory to `MTO`, so use an absolute `Save_Name` in automation.
+
+```matlab
+% Equivalent argument orders. Choose one call and supply your own output path.
+D = mto({MFEA(),MFDE()}, {CMT1()}, 3, false, 50, false, file, 2333);
+D = MTO_CMD({MFEA(),MFDE()}, {CMT1()}, 'Reps', 3, 'Par_Flag', false, ...
+    'Results_Num', 50, 'Save_Dec', false, 'Save_Name', file, 'Global_Seed', 2333);
+```
+
+The runner uses Threefry with seed `Global_Seed + rep - 1`. For paired tests keep repetitions aligned when merging datasets. To record the seeds and settings, add `'Save_Meta',true` to a name-value call. The optional `MTOData.Meta` includes the schema and platform versions, MATLAB release, UTC creation time, run mode, class names, display names, requested checkpoint count, parallel and decision settings, and `Random.Seeds`. Existing parameters remain in `MTOData.Algorithms.Para`. [Schema 2](Reproducibility.md) also records file checksums, parameter values and observed checkpoint FE when available. Positional calls and defaults keep the original fields.
+
+For new GUI experiments, `setpref('MToP','SaveMeta',true)` enables the same fields. To disable them, use `setpref('MToP','SaveMeta',false)`. This setting persists across MATLAB sessions. If the GUI seed control is off, the seed list stays empty. Loading an archive never assigns it new seeds.
+
+## Discover available classes
+
+```matlab
+A = mto_list('Algorithms', 'Task','Many-task', 'Objective','Single-objective', 'Year',2026);
+P = mto_list('Problems', 'Task','Multi-task', 'Stream',true);
+M = mto_list('Metrics', 'Objective','Multi-objective');
+[info, algo] = mto_info('MFEA','Algorithms');
+disp(info.Parameters);
+algo.RMP = 0.5;
+```
+
+Unfiltered lists include all labeled entries. Results expose `Name` (internal), `DisplayName`, `Year`, `Labels` and `File`. Algorithm and problem filters use the same label matching and natural order as the GUI. Select `Single-task`, `Multi-task` or `Many-task` and `Single-objective`, `Multi-objective` or `Many-objective`. Unspecified task and objective categories accept all values. When filtering algorithms or problems, `Constrained`, `Competitive` and `Stream` default to false. Year can also be used alone. Use `'Unknown Year'` for missing years.
+
+`mto_list` reads file headers only. `mto_info` constructs the selected algorithm or problem to obtain its parameters. Some problem constructors load data or require additional software. Specify the category to limit the search. To edit a returned object, use its public properties or the existing `getParameter` and `setParameter` methods.
+
+## Native benchmarks
+
+Use the problem classes or `mto_evaluate` from your application directory. MToP resolves benchmark inputs relative to its installation. This includes the trajectory optimization MAT files and CEC data used by WCCI20-MTSO, Competitive-CPLX, CEC17-SO, MaT-CEC17-SO and CEC22-SO.
+
+```matlab
+diagnostics = mto_doctor();
+disp(diagnostics.Mex);
+files = mto_build_mex();  % Compile only missing binaries for this platform
+```
+
+Each `Mex` entry reports the source, binary, data directory and any resolution error. `LegacyPaths` identifies older bundled binaries that depend on a particular working directory. MToP checks their input files, changes folders for that call and restores the caller's folder. Use the platform interface for those binaries. Newly compiled binaries locate data next to the MEX file.
+
+Compilation requires a configured C++ compiler and write access to the benchmark directory. Use `mex -setup C++` to select a compiler if necessary. To replace a binary explicitly, call `mto_build_mex('cec14_func')`, `mto_build_mex('cec17_func')` or `mto_build_mex('cec22_test_func')`. Use `mto_build_mex('all')` to rebuild all three. Run `mto_doctor` again before the experiment.
+
+## Load, transform and save data
+
+```matlab
+D = mto_load(file);
+parts = mto_process('Split', D, 'Algorithms');
+[combined, changes] = mto_process('Merge', parts, 'Algorithms');
+short = mto_process('Reduce', combined, 30);
+rounded = mto_process('Precision', short, -4);
+mto_save(rounded, fullfile(out,'Reduced.mat'));
+```
+
+The GUI and command line read the MATLAB variable `MTOData`. Both write a temporary file in the destination directory and replace the target after saving succeeds. Variables of 2 GiB or more use MAT v7.3. Keep source files separate from processed results.
+
+### Combine runs across versions
+
+Append repetitions in input order. A full match returns one `MTOData` structure. A partial match returns a cell array of complete datasets. Each input record appears once. Unmatched runs stay in separate groups without artificial values for missing combinations.
+
+```matlab
+[old, layout] = mto_load('Earlier.mat');
+recent = mto_load('Recent.mat');
+[mixed, changes] = mto_process('Merge', {old, recent}, 'Reps', 'PreserveHistory', true);
+disp(changes.Groups);
+if ~iscell(mixed), mixed = {mixed}; end
+for k = 1:numel(mixed)
+    mto_save(mixed{k}, fullfile(out, sprintf('Combined-%d.mat',k)));
+end
+runs = mto_process('Split', mixed, 'Reps');
+again = mto_process('Merge', runs, 'Reps', 'PreserveHistory', true);
+```
+
+| Merge axis | What MToP matches on the other axes |
+| --- | --- |
+| `Problems` (1) | Algorithm names and settings, then repetition positions |
+| `Algorithms` (2) | Problem names and settings, then repetition positions |
+| `Reps` (3) | Problem and algorithm names and settings |
+
+Matches follow the first contributing file's order. Name matching tolerates case and hyphen/underscore differences. Repeated entries match one occurrence at a time. MToP compares known classes, parameters, task instances and application details. If a previous merge has no common settings, MToP checks the original sources again. Check that older files with missing settings describe the intended experiments.
+
+For example, merging algorithms with 20 and 30 repetitions combines 20 and keeps the other 10 separately. When a complete list of unique seeds matches all or part of the longer list, MToP aligns those seeds even if the order differs. For per-record seeds, all records of a repetition must agree. MToP keeps positional order when no such match exists. Verify the pairing before a signed-rank test.
+
+`changes.Groups(k)` reports input indices, per-input selections and the output shape. Pass earlier groups directly to any operation. Nested cell arrays are processed in order. Split returns a flat list of parts, and `InputIndex` maps each part to its input group.
+
+The GUI and default merge sample combined histories down to the shortest length within each group. Splitting later cannot recover discarded checkpoints. Use `'PreserveHistory',true` in MATLAB or `"PreserveHistory":true` in an agent merge to keep each run's original history. When plotting unequal histories, shorter curves repeat their final point for display. `Reduce` retains the last checkpoint when requesting one sample. `Precision` rounds only `Obj` and `CV` to multiples of 10 raised to the supplied exponent.
+
+- `layout.HistoryLengths` and `layout.DecisionLengths` report the CV and decision lengths per record. `VariableReps` flags uneven repetition lengths. `UnalignedDec` identifies independent decision histories that are preserved without guessing the checkpoint mapping.
+- `layout.FinalObjectiveOnly` marks older multi-objective records with a final population and a longer CV history. Reading preserves both. Fresh Pareto metrics for a dataset containing these records compare final populations using the last CV. Existing cached curves remain available.
+- `changes.Downsampled`, `PartialDec`, `UnalignedDec`, `DroppedDec` and `DroppedMetrics` describe processing. If any input omits `Dec`, the merged `Results` omits it as before and `DroppedDec` is true when a field was removed. `Meta.PartialDec` holds the available decisions. A split restores `Results.Dec` when every record in that part had the field.
+- In mixed files, `Meta.SourceIndex` maps records to `Meta.Sources`. Per-source settings and conflicting custom fields stay with their source. A split belonging to one source exposes the applicable seeds and settings. Unknown values remain unknown.
+- Some archives store `Seeds` as a repetition vector or a problem-by-algorithm-by-repetition array. The processor also recognizes `StopFE`, `ObservationChecked` and `CheckpointFE` with matching result axes. It samples the fourth axis of `CheckpointFE` with the recorded results. Custom fields with unknown axes are preserved as supplied.
+- Processing retains compatible absolute caches and drops relative or incompatible caches. A retired metric with an unambiguous, displayable cache can still be selected by its saved name. Recomputing it requires the metric implementation.
+
+## Compute metrics and build a table
+
+```matlab
+[R, D, hit] = mto_metric(D, 'IGD', 'Parallel',false);
+T = mto_table(R, 'Show','Mean&Std', 'Format','%.4e (%.2e)', ...
+    'Test','Wilcoxon Signed-rank (Holm)', 'Base','MO-MFEA', 'Highlight','Best&Worst');
+S = mto_stats(R, 'Test','Friedman (mean)', 'Base',1);
+disp(T.DisplayData);
+disp(S.MeanRanks);
+mto_export(T, fullfile(out,'Table.tex'));
+mto_export(R, fullfile(out,'IOH.csv'), 'Type','IOHanalyzer', 'Data',D);
+```
+
+A single metric name returns a metric result with an extra `Name` field. A list returns a cell array in the same order. The second output retains the GUI cache schema. Use `'UseCache',false` to ignore saved metrics and leave the original cache unchanged. Use `'ForceRecompute',true` with caching enabled to refresh the requested entries. Refreshing a base drops unrefreshed dependants. In versioned runs and explicit refreshes, requested bases are evaluated before their derived metrics. For legacy runs request bases first to reuse their results. `Reps` displays repetition counts without adding a cache entry.
+
+Compute metrics on the full experiment before choosing plot rows or algorithms. Relative metrics such as HV depend on the comparison set. HV uses Monte Carlo sampling for five or more objectives. Reuse the same result for every view of a comparison. Competitive front metrics require comparable objective dimensions across tasks. See the [metric implementation notes](../MTO/Metrics/README.md).
+
+| Option | Values |
+| --- | --- |
+| `Show` | `Mean` (default), `Mean&Std`, `Std`, `Median`, `Best`, `Worst` |
+| `Format` | GUI defaults are `%.4e`, `%.4e (%.2e)` for Mean&Std and `%.2e` for Std |
+| `Base` | Algorithm name or one-based column index, default 1 |
+| `Test` | `None`, `Wilcoxon Rank-sum`, `Wilcoxon Signed-rank`, either Wilcoxon option with ` (Holm)`, `Friedman (mean)`, `Friedman (all reps)` |
+| `Highlight` | `None`, `Best`, `Best&Worst` (default) |
+
+`T.Data` holds unrounded display values, `T.DisplayData` includes the GUI symbols and summary rows, and `T.Statistics` holds numeric test results. `mto_stats` alone defaults to Wilcoxon Rank-sum. Significance uses individual repetitions. The displayed statistic determines direction, using the mean for Mean&Std. Signed-rank pairs by repetition index. The two Wilcoxon Holm options adjust against the baseline separately within each row. See the [statistical conventions](../MTO/Shared/Statistics/README.md) for ties, failed runs and Friedman blocks.
+
+The file extension selects CSV, XLSX or TeX. As in the GUI, CSV and XLSX contain formatted text with headers, while TeX highlights best cells. IOHanalyzer CSV requires convergence data. `Run_Time` has no history and `FR` already summarizes repetitions.
+
+## Plot and preview
+
+```matlab
+[figs, files] = mto_plot(R, 'Convergence', 'Rows',1:2, 'Algorithms',{'NSGA-II','MO-MFEA'}, ...
+    'Mode','Log Range', 'Split',false, 'Visible','off', 'Save',fullfile(out,'Combined.pdf'));
+delete(figs);
+mto_plot(R, 'Pareto', 'Cells',[1 1; 1 2], 'Visible','off', 'Save',fullfile(out,'Front.png'));
+mto_preview(D, 'Convergence', 'Problem',1, 'Algorithm',2, 'Rep',1);
+mto_preview(CMT1(), 'Tasks Figure (1D Unified)', 'Samples',50);
+```
+
+- `Rows` and `Algorithms` accept names or indices. Metric rows may represent tasks or whole problems. Use `Cells` for an explicit list of row and column pairs. Combined plots use the first selected row's legend. Split plots with multiple selected rows append `-rowN` to filenames.
+- Convergence modes are `Log`, `Log Type2`, `Log Range`, `Normal` and `Norm Range`. Pareto plots use the run in the middle of the sorted metric values, including the lower middle for an even number of runs. For a direct result such as `IGD(D)`, supply `'Metric','IGD'` when drawing convergence.
+- `Save` accepts one path or a list of PNG, PDF, EPS and FIG paths. The two standalone drawing functions default to visible windows. With `'Visible','off'` and no output arguments, they release their own figures. If you request handles, call `delete(figs)` after use.
+- Test previews accept `Convergence` and `Pareto Front` on saved data. The latter requires two objectives per task. A live problem supports `Tasks Figure (1D Unified)`, `Tasks Figure (1D Real)`, `Tasks Figure (2D Unified)`, `Tasks Figure (2D Real)` and `Feasible Region (2D)`. These views re-evaluate problem slices.
+
+For complete examples see [cmd_examples.m](../MTO/cmd_examples.m).

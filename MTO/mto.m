@@ -1,6 +1,9 @@
 function MTOData = mto(varargin)
 %% MTO Platform (MToP)
 % GUI: directly run 'mto'
+% Command-line setup: mto_setup (see also mto_list, mto_metric, mto_report)
+% In-memory experiments: mto_run, mto_solve. JSON interface: mto_agent.
+% Inspect or verify a saved experiment: mto_inspect, mto_replay.
 % Command-Line Examples:
 %   mto({MFEA, MFDE}, {CMT1, CMT2})
 %   mto({MFEA, MFDE}, {CMT1, CMT2}, 5, true, 100, false, 'MTOData.mat', 2333)
@@ -13,6 +16,7 @@ function MTOData = mto(varargin)
 %   'Results_Num' (optional): Number of results to save (default: 50)
 %   'Save_Dec' (optional): true/false for saving decision variables (default: false)
 %   'Save_Name' (optional): Name of the saved .mat file (default: 'MTOData.mat')
+%   'Save_Meta' (name-value only): record run settings and seeds (default: false)
 %   'Global_Seed' (optional): Seed for random number generator (default: random)
 
 %------------------------------- Copyright --------------------------------
@@ -25,12 +29,7 @@ function MTOData = mto(varargin)
 
 cd(fileparts(mfilename('fullpath')));
 % Keep detecting new folders and preserve the original path precedence.
-platformPath = genpath(pwd);
-if startsWith(path, platformPath)
-    rehash;
-else
-    addpath(platformPath);
-end
+mto_setup();
 
 if nargin == 0
     % run with GUI

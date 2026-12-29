@@ -98,7 +98,7 @@ methods
                         tr_y = Data_task{t}(:, 8:14);
                         [tr_yy, qs] = mapminmax(tr_y'); tr_yy = tr_yy';
                         Params_task{t}.ps = ps; Params_task{t}.qs = qs;
-                        [net_task{t}, Params_task{t}] = trainmodel(tr_xx, tr_yy, Params_task{t});
+                        [net_task{t}, Params_task{t}] = SSLT_TrainModel(tr_xx, tr_yy, Params_task{t});
                         model_built_task(t) = 1;
                         action = randi(4);
                     else
@@ -233,7 +233,7 @@ methods
                         tr_yy = Data_task{t}(:, 8) + Algo.Gamma * max(succ);
                         [tr_yy, qs] = mapminmax(tr_yy'); tr_yy = tr_yy';
                         Params_task{t}.ps = ps; Params_task{t}.qs = qs;
-                        net_task{t} = updatemodel(tr_xx, tr_yy, Params_task{t}, net_task{t});
+                        net_task{t} = SSLT_UpdateModel(tr_xx, tr_yy, Params_task{t}, net_task{t});
                         count_task(t) = 0;
                     end
                 end
@@ -330,7 +330,7 @@ methods
     function offspring = Generation_Domain(Algo, population, source_population, Prob)
         [~, rank_target] = sortrows([population.CVs, population.Objs], [1, 2]);
         [~, rank_source] = sortrows([source_population.CVs, source_population.Objs], [1, 2]);
-        num = max(1, round((Algo.FE / Prob.maxFE) * 10));
+        num = min(length(population), max(1, round((Algo.FE / Prob.maxFE) * 10)));
         best_source_individual = source_population(rank_source(1));
         best_target_individual = population(rank_target(1));
         mean_target_source = (best_source_individual.Dec - best_target_individual.Dec);
