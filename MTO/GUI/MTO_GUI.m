@@ -2,7 +2,7 @@ classdef MTO_GUI < matlab.apps.AppBase
 
     % Properties that correspond to app components
     properties (Access = public)
-        MToPv111UIFigure             matlab.ui.Figure
+        MToPv112UIFigure             matlab.ui.Figure
         MTOPlatformGridLayout        matlab.ui.container.GridLayout
         MTOPlatformTabGroup          matlab.ui.container.TabGroup
         TestModuleTab                matlab.ui.container.Tab
@@ -256,7 +256,7 @@ classdef MTO_GUI < matlab.apps.AppBase
             labels = {task_label, objective_label};
         end
 
-        function TloadAlgoProb(app)
+        function catalog = TloadAlgoProb(app)
             % load the algorithms and problems in Test module
 
             % Labels filter available choices; explicit selections update the parameter trees.
@@ -272,6 +272,14 @@ classdef MTO_GUI < matlab.apps.AppBase
                 app.TObjectiveTypeDropDown.Value, app.TConstrainedButton.Value, ...
                 app.TCompetitiveButton.Value, app.TStreamButton.Value);
             algo_years = app.readAlgoProb(required, excluded);
+            % Only startup requests a snapshot for the Experiment tab.
+            if nargout > 0
+                catalog.required = required;
+                catalog.excluded = excluded;
+                catalog.algorithms = app.AlgoLoad;
+                catalog.problems = app.ProbLoad;
+                catalog.years = algo_years;
+            end
             years = cellfun(@(name) algo_years(name), app.AlgoLoad, 'UniformOutput', false);
             known = years(~cellfun(@isempty, years));
             sorted_years = sort(unique(str2double(known)), 'descend');
@@ -304,13 +312,19 @@ classdef MTO_GUI < matlab.apps.AppBase
             if ismember(oldProb, problems), app.TProblemDropDown.Value = oldProb; end
         end
 
-        function EloadAlgoProb(app)
+        function EloadAlgoProb(app, catalog)
             % load the algorithms and problems in Experiment module
 
             [required, excluded] = CatalogFilter(app.ETaskTypeDropDown.Value, ...
                 app.EObjectiveTypeDropDown.Value, app.EConstrainedButton.Value, ...
                 app.ECompetitiveButton.Value, app.EStreamButton.Value);
-            algo_years = app.readAlgoProb(required, excluded);
+            if nargin > 1 && isequal(catalog.required, required) && isequal(catalog.excluded, excluded)
+                app.AlgoLoad = catalog.algorithms;
+                app.ProbLoad = catalog.problems;
+                algo_years = catalog.years;
+            else
+                algo_years = app.readAlgoProb(required, excluded);
+            end
             years = cellfun(@(name) algo_years(name), app.AlgoLoad, 'UniformOutput', false);
             known = years(~cellfun(@isempty, years));
             sorted_years = sort(unique(str2double(known)), 'descend');
@@ -416,12 +430,12 @@ classdef MTO_GUI < matlab.apps.AppBase
                 report = sprintf('Identifier: %s\n\n%s', exception.identifier, report);
             end
             fprintf(2, '\n%s\n%s\n', title, report);
-            uialert(app.MToPv111UIFigure, report, title, 'Icon', 'error', 'Interpreter', 'none');
+            uialert(app.MToPv112UIFigure, report, title, 'Icon', 'error', 'Interpreter', 'none');
         end
 
         % Restore controls after completion, errors, or user cancellation.
         function finishRun(app, module)
-            if ~isvalid(app) || ~isgraphics(app.MToPv111UIFigure), return; end
+            if ~isvalid(app) || ~isgraphics(app.MToPv112UIFigure), return; end
             if strcmp(module, 'Test')
                 app.TPauseButton.Text = 'Pause';
                 app.TStopFlag = false;
@@ -874,7 +888,7 @@ classdef MTO_GUI < matlab.apps.AppBase
             nodes = app.DDataTree.Children;
             nodes = nodes(ismember(nodes, app.DDataTree.SelectedNodes));
             if numel(nodes) < minimum
-                uialert(app.MToPv111UIFigure, ...
+                uialert(app.MToPv112UIFigure, ...
                     sprintf('Select at least %d data node(s).', minimum), ...
                     'Data selection', 'Icon', 'warning');
                 nodes = nodes([]);
@@ -900,7 +914,7 @@ classdef MTO_GUI < matlab.apps.AppBase
                     output = ProcessMTOData(nodes(i).NodeData, operation, argument);
                     if strcmp(operation, 'split')
                         if numel(output) == 1
-                            uialert(app.MToPv111UIFigure, ...
+                            uialert(app.MToPv112UIFigure, ...
                                 ['Only one ', lower(labels{argument}), ' entry in ', nodes(i).Text, '.'], ...
                                 'Data split', 'Icon', 'warning');
                             continue;
@@ -969,7 +983,12 @@ classdef MTO_GUI < matlab.apps.AppBase
 
         % Code that executes after component creation
         function startupFcn(app)
-            addpath(genpath(fileparts(fileparts(mfilename('fullpath')))));
+            platformPath = genpath(fileparts(fileparts(mfilename('fullpath'))));
+            if startsWith(path, platformPath)
+                rehash;
+            else
+                addpath(platformPath);
+            end
             app.TSampleNumberEditField.Limits = [1, Inf];
             app.TSampleNumberEditField.RoundFractionalValues = 'on';
             % Item clicks also load the first filtered choice when Value has not changed.
@@ -977,11 +996,11 @@ classdef MTO_GUI < matlab.apps.AppBase
             app.TProblemDropDown.ClickedFcn = @(~, event) app.TProblemDropDownValueChanged(event);
             % App startup function
 
-            app.TloadAlgoProb();
+            catalog = app.TloadAlgoProb();
             app.TupdateAlgorithm();
             app.TupdateProblem();
             % app.TupdateUIAxes();
-            app.EloadAlgoProb();
+            app.EloadAlgoProb(catalog);
             app.MTOPlatformTabGroup.SelectedTab = app.ExperimentModuleTab;
             app.EloadMetric('Nothing');
         end
@@ -1089,7 +1108,7 @@ classdef MTO_GUI < matlab.apps.AppBase
             % start this test
 
             if isempty(app.TAlgorithmTree.Children) || isempty(app.TProblemTree.Children)
-                uialert(app.MToPv111UIFigure, 'Please select an algorithm and a problem.', ...
+                uialert(app.MToPv112UIFigure, 'Please select an algorithm and a problem.', ...
                     'Cannot start', 'Icon', 'warning');
                 return;
             end
@@ -1303,7 +1322,7 @@ classdef MTO_GUI < matlab.apps.AppBase
         % Button pushed function: EStartButton
         function EStartButtonPushed(app, event)
             if isempty(app.EAlgorithmsTree.Children) || isempty(app.EProblemsTree.Children)
-                uialert(app.MToPv111UIFigure, ...
+                uialert(app.MToPv112UIFigure, ...
                     'Please select at least one algorithm and one problem.', ...
                     'Experiment', 'Icon', 'warning');
                 return;
@@ -1349,7 +1368,14 @@ classdef MTO_GUI < matlab.apps.AppBase
 
                         % Save only complete rectangles: the first row or a full problem row.
                         if prob == 1 || algo == algo_num
-                            MTOData.Results = MakeGenEqual(Results);
+                            % Padding is independent for each problem and algorithm.
+                            if prob == 1
+                                columns = algo;
+                            else
+                                columns = 1:algo;
+                            end
+                            Results(prob, columns, :) = MakeGenEqual(Results(prob, columns, :));
+                            MTOData.Results = Results;
                             MTOData.Problems = problems(1:prob);
                             MTOData.Algorithms = algorithms(1:algo);
                             save('MTOData_Temp', 'MTOData');
@@ -1360,7 +1386,7 @@ classdef MTO_GUI < matlab.apps.AppBase
 
                 app.EloadMetric(app.getDataLabels(MTOData));
                 msg = ['All Use Time: ', char(duration([0, 0, toc(startTime)]))];
-                uiconfirm(app.MToPv111UIFigure, msg, 'success', 'Icon', 'success');
+                uiconfirm(app.MToPv112UIFigure, msg, 'success', 'Icon', 'success');
                 app.EreloadTableData();
             catch ME
                 if ~strcmp(ME.message, 'User Stop')
@@ -1375,7 +1401,7 @@ classdef MTO_GUI < matlab.apps.AppBase
 
             if strcmp(app.EPauseButton.Text, 'Pause')
                 msg = 'Are you sure to pause the experiment?';
-                selection = uiconfirm(app.MToPv111UIFigure, msg, 'Confirm Pause', ...
+                selection = uiconfirm(app.MToPv112UIFigure, msg, 'Confirm Pause', ...
                                      'Options', {'Confirm', 'Cancel'}, ...
                                      'DefaultOption', 'Cancel', ...
                                      'Icon', 'warning'); % 'warning' might be more appropriate than 'success'
@@ -1394,7 +1420,7 @@ classdef MTO_GUI < matlab.apps.AppBase
             % stop this experiment
 
             msg = 'Are you sure to stop the experiment?';
-            selection = uiconfirm(app.MToPv111UIFigure, msg, 'Confirm Stop', ...
+            selection = uiconfirm(app.MToPv112UIFigure, msg, 'Confirm Stop', ...
                                  'Options', {'Confirm', 'Cancel'}, ...
                                  'DefaultOption', 'Cancel', ...
                                  'Icon', 'warning'); % 'warning' might be more appropriate than 'success'
@@ -1413,7 +1439,7 @@ classdef MTO_GUI < matlab.apps.AppBase
             algo_selected = app.EAlgorithmsTree.SelectedNodes;
             if isempty(algo_selected)
                 msg = 'Select Algorithm node in tree first';
-                uiconfirm(app.MToPv111UIFigure, msg, 'error', 'Icon','warning');
+                uiconfirm(app.MToPv112UIFigure, msg, 'error', 'Icon','warning');
             end
 
             for i = 1:length(algo_selected)
@@ -1455,7 +1481,7 @@ classdef MTO_GUI < matlab.apps.AppBase
             % Get selected problem nodes
             selected_nodes = app.EProblemsTree.SelectedNodes;
             if isempty(selected_nodes)
-                uialert(app.MToPv111UIFigure, ...
+                uialert(app.MToPv112UIFigure, ...
                     'No nodes selected. Please select at least one problem node.', ...
                     'Warning', 'Icon', 'warning');
                 return;
@@ -1470,7 +1496,7 @@ classdef MTO_GUI < matlab.apps.AppBase
             end
         
             if isempty(prob_nodes)
-                uialert(app.MToPv111UIFigure, ...
+                uialert(app.MToPv112UIFigure, ...
                     'No top-level problem nodes selected. Please select proper problem nodes.', ...
                     'Warning', 'Icon', 'warning');
                 return;
@@ -1527,7 +1553,7 @@ classdef MTO_GUI < matlab.apps.AppBase
             prob_selected = app.EProblemsTree.SelectedNodes;
             if isempty(prob_selected)
                 msg = 'Select Problem node in tree first';
-                uiconfirm(app.MToPv111UIFigure, msg, 'error', 'Icon','warning');
+                uiconfirm(app.MToPv112UIFigure, msg, 'error', 'Icon','warning');
             end
 
             for i = 1:length(prob_selected)
@@ -1553,15 +1579,15 @@ classdef MTO_GUI < matlab.apps.AppBase
             % check data
             if isempty(app.EData)
                 msg = 'Please run experiment first';
-                uiconfirm(app.MToPv111UIFigure, msg, 'error', 'Icon','warning');
+                uiconfirm(app.MToPv112UIFigure, msg, 'error', 'Icon','warning');
                 return;
             end
 
             % check selected file name
-            app.MToPv111UIFigure.Visible = 'off';
+            app.MToPv112UIFigure.Visible = 'off';
             [file_name, dir_name] = uiputfile('MTOData.mat');
-            app.MToPv111UIFigure.Visible = 'on';
-            figure(app.MToPv111UIFigure);
+            app.MToPv112UIFigure.Visible = 'on';
+            figure(app.MToPv112UIFigure);
             drawnow;
             
             if file_name == 0
@@ -1631,7 +1657,7 @@ classdef MTO_GUI < matlab.apps.AppBase
         % Button pushed function: ESaveTableButton
         function ESaveTableButtonPushed(app, event)
             msg = 'Select Export Type';
-            selection = uiconfirm(app.MToPv111UIFigure, msg, 'Export', ...
+            selection = uiconfirm(app.MToPv112UIFigure, msg, 'Export', ...
                                  'Options', {'Current Table (tex, xlsx, csv)', 'IOHanalyzer Data (csv)', 'Best Dec/PopDecs (mat)', 'Cancel'}, ...
                                  'DefaultOption', 'Cancel', 'Icon', 'question');
 
@@ -1640,10 +1666,10 @@ classdef MTO_GUI < matlab.apps.AppBase
     
                 % check selected file name
                 filter = {'*.tex'; '*.xlsx';'*.csv';};
-                app.MToPv111UIFigure.Visible = 'off';
+                app.MToPv112UIFigure.Visible = 'off';
                 [file_name, dir_name] = uiputfile(filter);
-                app.MToPv111UIFigure.Visible = 'on';
-                figure(app.MToPv111UIFigure);
+                app.MToPv112UIFigure.Visible = 'on';
+                figure(app.MToPv112UIFigure);
                 drawnow;
                 
                 if file_name == 0
@@ -1680,10 +1706,10 @@ classdef MTO_GUI < matlab.apps.AppBase
 
                  % check selected file name
                 filter = {'*.csv';};
-                app.MToPv111UIFigure.Visible = 'off';
+                app.MToPv112UIFigure.Visible = 'off';
                 [file_name, dir_name] = uiputfile(filter);
-                app.MToPv111UIFigure.Visible = 'on';
-                figure(app.MToPv111UIFigure);
+                app.MToPv112UIFigure.Visible = 'on';
+                figure(app.MToPv112UIFigure);
                 drawnow;
                 
                 if file_name == 0
@@ -1691,7 +1717,7 @@ classdef MTO_GUI < matlab.apps.AppBase
                 end
                 if ~isfield(app.EData, 'Metrics') || isempty(app.EData.Metrics)
                     msg = 'No metric data in current results!';
-                    uiconfirm(app.MToPv111UIFigure, msg, 'warning', 'Icon', 'warning');
+                    uiconfirm(app.MToPv112UIFigure, msg, 'warning', 'Icon', 'warning');
                     return;
                 end
                 metric_idx = find(ismember({app.EData.Metrics.Name}, app.EDataTypeDropDown.Value));
@@ -1702,21 +1728,21 @@ classdef MTO_GUI < matlab.apps.AppBase
 
                 if ~isfield(app.EData.Results(1), 'Dec')
                     msg = 'No decision variable data in current results!';
-                    uiconfirm(app.MToPv111UIFigure, msg, 'warning', 'Icon', 'warning');
+                    uiconfirm(app.MToPv112UIFigure, msg, 'warning', 'Icon', 'warning');
                     return;
                 end
                 if contains(app.EDataTypeDropDown.Value, 'Reps') || ...
                         contains(app.EDataTypeDropDown.Value, 'Time')
                     msg = 'Please select metric data';
-                    uiconfirm(app.MToPv111UIFigure, msg, 'warning', 'Icon', 'warning');
+                    uiconfirm(app.MToPv112UIFigure, msg, 'warning', 'Icon', 'warning');
                     return;
                 end
                 % check selected file name
                 filter = {'*.mat'; };
-                app.MToPv111UIFigure.Visible = 'off';
+                app.MToPv112UIFigure.Visible = 'off';
                 [file_name, dir_name] = uiputfile(filter);
-                app.MToPv111UIFigure.Visible = 'on';
-                figure(app.MToPv111UIFigure);
+                app.MToPv112UIFigure.Visible = 'on';
+                figure(app.MToPv112UIFigure);
                 drawnow;
 
                 if file_name == 0
@@ -1950,14 +1976,14 @@ classdef MTO_GUI < matlab.apps.AppBase
         % Create UIFigure and components
         function createComponents(app)
 
-            % Create MToPv111UIFigure and hide until all components are created
-            app.MToPv111UIFigure = uifigure('Visible', 'off');
-            app.MToPv111UIFigure.Color = [1 1 1];
-            app.MToPv111UIFigure.Position = [100 100 1045 744];
-            app.MToPv111UIFigure.Name = 'MToP v1.11';
+            % Create MToPv112UIFigure and hide until all components are created
+            app.MToPv112UIFigure = uifigure('Visible', 'off');
+            app.MToPv112UIFigure.Color = [1 1 1];
+            app.MToPv112UIFigure.Position = [100 100 1045 744];
+            app.MToPv112UIFigure.Name = 'MToP v1.12';
 
             % Create MTOPlatformGridLayout
-            app.MTOPlatformGridLayout = uigridlayout(app.MToPv111UIFigure);
+            app.MTOPlatformGridLayout = uigridlayout(app.MToPv112UIFigure);
             app.MTOPlatformGridLayout.ColumnWidth = {'1x'};
             app.MTOPlatformGridLayout.RowHeight = {'1x'};
             app.MTOPlatformGridLayout.ColumnSpacing = 5;
@@ -3295,7 +3321,7 @@ classdef MTO_GUI < matlab.apps.AppBase
             app.DDataTree.Layout.Column = 1;
 
             % Create DDataContextMenu
-            app.DDataContextMenu = uicontextmenu(app.MToPv111UIFigure);
+            app.DDataContextMenu = uicontextmenu(app.MToPv112UIFigure);
             app.DDataContextMenu.ContextMenuOpeningFcn = createCallbackFcn(app, @DDataContextMenuOpening, true);
 
             % Create DDataSelectAllMenu
@@ -3307,7 +3333,7 @@ classdef MTO_GUI < matlab.apps.AppBase
             app.DDataTree.ContextMenu = app.DDataContextMenu;
 
             % Create SelectedAlgoContextMenu
-            app.SelectedAlgoContextMenu = uicontextmenu(app.MToPv111UIFigure);
+            app.SelectedAlgoContextMenu = uicontextmenu(app.MToPv112UIFigure);
 
             % Create SelectedAlgoSelectAllMenu
             app.SelectedAlgoSelectAllMenu = uimenu(app.SelectedAlgoContextMenu);
@@ -3319,7 +3345,7 @@ classdef MTO_GUI < matlab.apps.AppBase
             app.EAlgorithmsTree.ContextMenu = app.SelectedAlgoContextMenu;
 
             % Create SelectedProbContextMenu
-            app.SelectedProbContextMenu = uicontextmenu(app.MToPv111UIFigure);
+            app.SelectedProbContextMenu = uicontextmenu(app.MToPv112UIFigure);
 
             % Create SelectedProbSelectAllMenu
             app.SelectedProbSelectAllMenu = uimenu(app.SelectedProbContextMenu);
@@ -3337,7 +3363,7 @@ classdef MTO_GUI < matlab.apps.AppBase
             app.EProblemsTree.ContextMenu = app.SelectedProbContextMenu;
 
             % Create AlgorithmsContextMenu
-            app.AlgorithmsContextMenu = uicontextmenu(app.MToPv111UIFigure);
+            app.AlgorithmsContextMenu = uicontextmenu(app.MToPv112UIFigure);
 
             % Create AlgorithmsSelectAllMenu
             app.AlgorithmsSelectAllMenu = uimenu(app.AlgorithmsContextMenu);
@@ -3355,7 +3381,7 @@ classdef MTO_GUI < matlab.apps.AppBase
             app.EAlgorithmsListBox.ContextMenu = app.AlgorithmsContextMenu;
 
             % Create ProblemsContextMenu
-            app.ProblemsContextMenu = uicontextmenu(app.MToPv111UIFigure);
+            app.ProblemsContextMenu = uicontextmenu(app.MToPv112UIFigure);
 
             % Create ProblemsSelectAllMenu
             app.ProblemsSelectAllMenu = uimenu(app.ProblemsContextMenu);
@@ -3373,7 +3399,7 @@ classdef MTO_GUI < matlab.apps.AppBase
             app.EProblemsListBox.ContextMenu = app.ProblemsContextMenu;
 
             % Show the figure after all components are created
-            app.MToPv111UIFigure.Visible = 'on';
+            app.MToPv112UIFigure.Visible = 'on';
         end
     end
 
@@ -3387,7 +3413,7 @@ classdef MTO_GUI < matlab.apps.AppBase
             createComponents(app)
 
             % Register the app with App Designer
-            registerApp(app, app.MToPv111UIFigure)
+            registerApp(app, app.MToPv112UIFigure)
 
             % Execute the startup function
             runStartupFcn(app, @startupFcn)
@@ -3401,7 +3427,7 @@ classdef MTO_GUI < matlab.apps.AppBase
         function delete(app)
 
             % Delete UIFigure when app is deleted
-            delete(app.MToPv111UIFigure)
+            delete(app.MToPv112UIFigure)
         end
     end
 end

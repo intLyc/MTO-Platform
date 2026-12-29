@@ -24,7 +24,13 @@ function MTOData = mto(varargin)
 %--------------------------------------------------------------------------
 
 cd(fileparts(mfilename('fullpath')));
-addpath(genpath(pwd));
+% Keep detecting new folders and preserve the original path precedence.
+platformPath = genpath(pwd);
+if startsWith(path, platformPath)
+    rehash;
+else
+    addpath(platformPath);
+end
 
 if nargin == 0
     % run with GUI

@@ -58,7 +58,7 @@ if ~isa(AlgoCell, 'cell'), AlgoCell = {AlgoCell}; end
 if ~isa(ProbCell, 'cell'), ProbCell = {ProbCell}; end
 
 %% ------------------- Create objects (keeps original eval behavior) -----
-AlgoObject = {};
+AlgoObject = cell(1, length(AlgoCell));
 for algo = 1:length(AlgoCell)
     if isa(AlgoCell{algo}, 'char')
         AlgoCell{algo} = strrep(AlgoCell{algo}, '-', '_');
@@ -66,10 +66,10 @@ for algo = 1:length(AlgoCell)
     else
         algo_obj = AlgoCell{algo};
     end
-    AlgoObject = [AlgoObject, {algo_obj}];
+    AlgoObject{algo} = algo_obj;
 end
 
-ProbObject = {};
+ProbObject = cell(1, length(ProbCell));
 for prob = 1:length(ProbCell)
     if isa(ProbCell{prob}, 'char')
         ProbCell{prob} = strrep(ProbCell{prob}, '-', '_');
@@ -77,7 +77,7 @@ for prob = 1:length(ProbCell)
     else
         prob_obj = ProbCell{prob};
     end
-    ProbObject = [ProbObject, {prob_obj}];
+    ProbObject{prob} = prob_obj;
 end
 
 %% ------------------- Initialize Data -----------------------------------
@@ -175,25 +175,41 @@ end
 %% ------------------- Helper: Convert result -----------------------------
 function out = ConvertResult(tmp, prob_obj)
 % Keep the output fields consistent with Algorithm.getResult.
-if isfield(tmp, 'Dec')
+saveDec = isfield(tmp, 'Dec');
+if saveDec
     out = struct('Obj', [], 'Dec', [], 'CV', []);
 else
     out = struct('Obj', [], 'CV', []);
 end
-for t = 1:size(tmp, 1)
-    for g = 1:size(tmp, 2)
-        if max(prob_obj.M) > 1
-            % multi-objective / multi-task structures use cell arrays in Obj
-            if ~isfield(out, 'Obj') || isempty(out.Obj)
-                out.Obj = cell(size(tmp, 1), 1); % ensure cell container at least
-            end
+if isempty(tmp), return; end
+
+% Reserve the full history using the first record's indexed assignment.
+% This preserves MATLAB's type and singleton-dimension rules for each field.
+nTasks = size(tmp, 1);
+nGen = size(tmp, 2);
+multiObjective = max(prob_obj.M) > 1;
+if multiObjective
+    out.Obj = cell(nTasks, 1);
+    if saveDec, out.Dec(nTasks, nGen, :, :) = tmp(1).Dec; end
+else
+    out.Obj(nTasks, nGen, :) = tmp(1).Obj;
+    if saveDec, out.Dec(nTasks, nGen, :) = tmp(1).Dec; end
+end
+out.CV(nTasks, nGen, :) = tmp(1).CV;
+for t = 1:nTasks
+    if multiObjective
+        % The number of objectives can differ between tasks.
+        out.Obj{t}(nGen, :, :) = tmp(t, 1).Obj;
+    end
+    for g = 1:nGen
+        if multiObjective
             out.Obj{t}(g, :, :) = tmp(t, g).Obj;
-            if isfield(tmp, 'Dec')
+            if saveDec
                 out.Dec(t, g, :, :) = tmp(t, g).Dec;
             end
         else
             out.Obj(t, g, :) = tmp(t, g).Obj;
-            if isfield(tmp, 'Dec')
+            if saveDec
                 out.Dec(t, g, :) = tmp(t, g).Dec;
             end
         end

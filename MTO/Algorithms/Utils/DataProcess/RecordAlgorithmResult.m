@@ -4,8 +4,11 @@ function RecordAlgorithmResult(Algo, Prob, Pop)
 gen = Algo.Gen;
 isSingleObj = max(Prob.M) == 1;
 checkpointSlots = getCheckpointSlots(Algo, Prob);
-checkpoint = repmat(struct('Obj', [], 'CV', [], 'Dec', [], ...
-    'PopSize', 0), 1, Prob.T);
+recordCheckpoint = ~isempty(checkpointSlots);
+if recordCheckpoint
+    checkpoint = repmat(struct('Obj', [], 'CV', [], 'Dec', [], ...
+        'PopSize', 0), 1, Prob.T);
+end
 
 for t = 1:Prob.T
     if isSingleObj
@@ -13,7 +16,7 @@ for t = 1:Prob.T
         Algo.Result(t, gen).Obj = bestSol.Obj;
         Algo.Result(t, gen).CV = bestSol.CV;
         Algo.Result(t, gen).Dec = [];
-        if ~isempty(checkpointSlots)
+        if recordCheckpoint
             checkpoint(t).Obj = bestSol.Obj;
             checkpoint(t).CV = bestSol.CV;
             checkpoint(t).PopSize = 1;
@@ -23,7 +26,7 @@ for t = 1:Prob.T
         end
     else
         popSol = Pop{t};
-        if ~isempty(checkpointSlots)
+        if recordCheckpoint
             checkpoint(t).Obj = popSol.Objs;
             checkpoint(t).CV = popSol.CVs;
             checkpoint(t).PopSize = length(popSol);
@@ -61,18 +64,21 @@ if resultNum == 1
     return;
 end
 
+fe = Algo.FE;
+maxFE = Prob.maxFE;
+storedFE = Algo.Result_Buffer_FE;
+storedCount = numel(storedFE);
 slotMask = false(1, resultNum);
-if isempty(Algo.Result_Buffer_FE) || Algo.Result_Buffer_FE(1) == 0
+if isempty(storedFE) || storedFE(1) == 0
     slotMask(1) = true;
 end
 for k = 2:resultNum - 1
-    isStored = numel(Algo.Result_Buffer_FE) >= k && ...
-        Algo.Result_Buffer_FE(k) > 0;
-    if ~isStored && Algo.FE >= k * Prob.maxFE / resultNum
+    isStored = storedCount >= k && storedFE(k) > 0;
+    if ~isStored && fe >= k * maxFE / resultNum
         slotMask(k) = true;
     end
 end
-if Algo.FE >= Prob.maxFE
+if fe >= maxFE
     slotMask(resultNum) = true;
 end
 slots = find(slotMask);

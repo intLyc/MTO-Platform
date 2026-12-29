@@ -8,7 +8,7 @@ if strcmp(app.EDataTypeDropDown.Value, 'Reps') || ...
         isempty(app.EResultParetoData) || ...
         isempty(app.ETableSelected)
     msg = 'Select calculated multi-objective metric data from table first!';
-    uiconfirm(app.MToPv111UIFigure, msg, 'warning', 'Icon', 'warning');
+    uiconfirm(app.MToPv112UIFigure, msg, 'warning', 'Icon', 'warning');
     return;
 end
 

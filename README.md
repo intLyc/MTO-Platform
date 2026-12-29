@@ -1,7 +1,7 @@
 # Multitask Optimization Platform (MToP)
 
 [![](https://img.shields.io/badge/Download-Latest-green)](https://github.com/intLyc/MTO-Platform/archive/refs/heads/master.zip)
-[![](https://img.shields.io/badge/Release-v1.11-orange)](#mto-platform)
+[![](https://img.shields.io/badge/Release-v1.12-orange)](#release-highlights-of-mtop-v112)
 [![](https://img.shields.io/badge/Matlab-%3E%3DR2022b-blue)](#mto-platform)
 
 [![GitHub Repo stars](https://img.shields.io/github/stars/intLyc/MTO-Platform?style=social)](#mto-platform)
@@ -84,6 +84,39 @@ In order to enhance reproducibility and avoid unnecessary repeated experiments, 
 
 <img src="./Doc/ReadmeFigure/MToP-QQ-Group.jpg" width="150px">
 
+## Release Highlights of MToP v1.12
+
+**New Algorithms** 🆕
+
+- [GemNES](./MTO/Algorithms/Multi-task/Many-task/GemNES/GemNES.m) for single-objective many-task optimization (ICLR 2027)
+- AMES-RET, ATNG-SNES, AMTES-KG, ABoKTDE, and AMFEA for asynchronous optimization on task streams
+- AMTEA-MS and GL-LERC for sequential transfer from completed tasks
+
+**New Problems** 📊
+
+- [MaT-Brax](./MTO/Problems/Policy%20Search/MaT-Brax/Readme.md), a policy search benchmark with 10 continuous-control tasks and vectorized policy evaluation in JAX and Brax
+
+**GUI and Statistical Analysis** ✨
+
+- Filter algorithms by publication year and combine the Stream, Constrained, and Competitive filters in the Test and Experiment modules
+- Stop paused runs directly in either module
+- Add optional Holm correction to Wilcoxon rank-sum and signed-rank tests for comparisons against the selected baseline within each row
+- Report Holm-adjusted post hoc p-values for Friedman tests and improve the handling of ties and failed runs in [statistical comparisons](./MTO/GUI/Utils/Statistics/README.md)
+
+**Metrics, Performance, and Bug Fixes** ⚡
+
+- Compute exact hypervolume for four objectives and improve `Obj_MTS` normalization when objective values are nearly identical
+- Reduce repeated path setup and catalog scans at startup, preallocate command-line results, and avoid redundant work when recording checkpoints and saving GUI experiments
+- Validate loaded `MTOData` and keep `Obj`, `CV`, and `Dec` aligned when repetitions have different history lengths
+- Skip nonpositive values on logarithmic convergence plots and omit confidence bands for single runs
+
+**Documentation** 📄
+
+- Replace the PDF tables with searchable [algorithm](./Doc/Algorithms.md), [problem](./Doc/Problems.md), and [metric](./Doc/Metrics.md) catalogs with source links and BibTeX entries
+
+**Reproducibility note** — Seeded GUI and command-line experiments now use the Threefry random number generator in both serial and parallel runs. The same seed can produce different results than in v1.11.
+
+
 ## Release Highlights of MToP v1.11
 
 **New Algorithms:** 🆕
@@ -92,7 +125,7 @@ In order to enhance reproducibility and avoid unnecessary repeated experiments, 
 - LES (Single-objective Single-task ICLR 2023)
 - ABOM (Single-objective Single-task ICLR 2026)
 - KR-AMTEA (Single-objective Stream-task TSMC 2026)
-- AEMEA, AMTEA-AD, AMTEA-SaO, AMaTDE, AAEMTO, AMES-RET, ATNG-SNES, AMTES-KG, ABoKTDE, and AMFEA (Single-objective Stream-task variants)
+- AEMEA, AMTEA-AD, AMTEA-SaO, AMaTDE, and AAEMTO (Single-objective Stream-task variants)
 
 **New Problems:** 📊
 
@@ -117,6 +150,8 @@ In order to enhance reproducibility and avoid unnecessary repeated experiments, 
 - Improve GUI error details and control recovery, and clear stale table highlights when restarting experiments
 - Fix numerical stability issues involving covariance matrices, zero-length transfer vectors, and LES fitness normalization
 
+
+<details><summary><strong>Older Release Highlights (Click to Expand)</strong></summary>
 
 ## Release Highlights of MToP v1.10
 
@@ -143,8 +178,6 @@ In order to enhance reproducibility and avoid unnecessary repeated experiments, 
 - Optimize and simplify evaluation logic, fitness ranking, and context menus
 - Handle missing `IsRelative` fields dynamically in metrics results to improve data merging stability
 
-
-<details><summary><strong>Older Release Highlights (Click to Expand)</strong></summary>
 
 ## Release Highlights of MToP v1.9
 
