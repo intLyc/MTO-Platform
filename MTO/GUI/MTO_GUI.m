@@ -178,6 +178,7 @@ classdef MTO_GUI < matlab.apps.AppBase
         TStopFlag
 
         % Experiment Module
+        ESource % Current archive or experiment label
         EData % data
         EStopFlag % stop button clicked flag
 
@@ -651,6 +652,9 @@ classdef MTO_GUI < matlab.apps.AppBase
                 app.EResultTableData = [];
                 app.EResultConvergeData = [];
                 app.EResultParetoData = [];
+                app.EUITable.Tooltip = '';
+            else
+                app.EUITable.Tooltip = 'Select cells to plot.';
             end
             app.EUITable.Data = {};
             app.EUITable.RowName = row_name;
@@ -665,7 +669,9 @@ classdef MTO_GUI < matlab.apps.AppBase
             % Reload table data only after results have been loaded or produced.
             if isempty(app.EData), return; end
             app.EresetFormat();
-            switch app.EDataTypeDropDown.Value
+            status = '';
+            metric = app.EDataTypeDropDown.Value;
+            switch metric
                 case 'Reps'
                     app.EresetTable({app.EData.Problems.Name}, {app.EData.Algorithms.Name});
                     app.EupdateTableReps();
@@ -673,11 +679,14 @@ classdef MTO_GUI < matlab.apps.AppBase
                     app.EupdateTableTest();
                     app.EupdateTableHighlight();
                 otherwise
-                    name = app.EDataTypeDropDown.Value;
+                    name = metric;
+                    updated = app.EData;
                     override = app.EDataTypeDropDown.UserData;
                     if isempty(override) || isempty(ReferenceRequirement(name))
-                        [result, app.EData] = ResolveExperimentMetric(app.EData, name, app.EParallelCheckBox.Value);
+                        [result, updated, cached] = ResolveExperimentMetric(app.EData, name, app.EParallelCheckBox.Value);
+                        if cached, status = ' (stored metric)'; end
                     else
+                        status = ' (reference override)';
                         result = mto_metric(app.EData, name, 'Parallel', app.EParallelCheckBox.Value, ...
                             'Reference', override);
                     end
@@ -704,7 +713,12 @@ classdef MTO_GUI < matlab.apps.AppBase
                     app.EresetTable(result.RowName, result.ColumnName);
                     app.EupdateTableData();
                     app.EupdateTableTest();
+                    % Commit a refreshed cache only after the table is valid.
+                    app.EData = updated;
             end
+            app.ESource.Text = [app.ESource.UserData status];
+            app.EConvergeButton.Enable = ~strcmp(metric,'Reps');
+            app.EParetoButton.Enable = ~strcmp(metric,'Reps') && any([app.EData.Problems.M] > 1);
         end
 
         function EupdateTableReps(app)
@@ -748,74 +762,200 @@ classdef MTO_GUI < matlab.apps.AppBase
             app.EDataFormatEditField.Value = ExperimentTableFormat(app.EShowTypeDropDown.Value);
         end
 
-        function nodes = DselectedData(app, minimum)
-            % Use tree order and ignore metadata children in mixed selections.
-            nodes = app.DDataTree.Children;
-            nodes = nodes(ismember(nodes, app.DDataTree.SelectedNodes));
-            if numel(nodes) < minimum
-                uialert(app.MToPUIFigure, ...
-                    sprintf('Select at least %d data node(s).', minimum), ...
-                    'Data selection', 'Icon', 'warning');
-                nodes = nodes([]);
+        function setupResultToolbar(app)
+            % Align headings with their fields and keep plotting on one row.
+            bar = app.EP3T2GridLayout;
+            bar.RowHeight = {39,22};
+            bar.RowSpacing = 3;
+            grids = [app.GridLayout6_2, app.GridLayout6_4, app.GridLayout6_5];
+            titles = {{'Metric','Format','Summary'}, {'Stat. test','Baseline'}, {'Highlight'}};
+            for k = 1:numel(grids)
+                grid = grids(k);
+                grid.Parent.Title = '';
+                grid.Padding = [0 0 0 0];
+                grid.RowSpacing = 1;
+                grid.RowHeight = {'1x',22};
+                for control = grid.Children'
+                    control.Layout.Row = 2;
+                end
+                for j = 1:numel(titles{k})
+                    label = uilabel(grid,'Text',titles{k}{j},'FontWeight','bold','FontSize',11);
+                    label.Layout.Row = 1;
+                    label.Layout.Column = j;
+                end
+            end
+            app.ESource = uilabel(bar,'Text','Run or load an experiment','FontSize',11);
+            app.ESource.UserData = 'Current experiment';
+            app.ESource.Layout.Row = 2;
+            app.ESource.Layout.Column = 2;
+        end
+
+
+        function fitToScreen(app)
+            % Size once on the active monitor. Later resizes belong to the user.
+            units = get(groot,'Units');
+            restore = onCleanup(@() set(groot,'Units',units));
+            set(groot,'Units','pixels');
+            screens = get(groot,'MonitorPositions');
+            pointer = get(groot,'PointerLocation');
+            if isempty(screens), return; end
+            offset = pointer - screens(:,1:2);
+            k = find(all(offset >= 0 & offset < screens(:,3:4),2),1);
+            if isempty(k), k = 1; end
+            screen = screens(k,:);
+            initial = app.MToPUIFigure.Position(3:4);
+            scale = min([1, max(1,screen(3:4) - [40 100]) ./ initial]);
+            extent = max(1,floor(initial * scale));
+            app.MToPUIFigure.Position = [screen(1:2)+floor((screen(3:4)-extent)/2), extent];
+        end
+
+
+        function resizeLayout(app)
+            % Limit button widths and leave extra room for data and plots.
+            box = app.MToPUIFigure.Position;
+            grid = app.MTOPlatformGridLayout;
+            small = [box(3) < 880, box(4) < 590];
+            if small(1), grid.ColumnWidth = {880}; else, grid.ColumnWidth = {'1x'}; end
+            if small(2), grid.RowHeight = {590}; else, grid.RowHeight = {'1x'}; end
+            width = max(880,box(3));
+            app.TestGridLayout.ColumnWidth = {round(min(235,width*0.18)), '1x', round(min(280,width*0.21))};
+            app.DataProcessGridLayout.ColumnWidth = {round(min(470,width*0.44)), '1x'};
+            extra = min(40,max(0,round((width-1045)*0.14)));
+            app.ExperimentsGridLayout.ColumnWidth = {140+extra,160+extra,'1x'};
+            % Align the metric fields and drawing controls at every width.
+            span = width - (140+extra) - (160+extra) - 52; % margins and spacing
+            button = max(67,round(span/8.6));
+            app.EP3T2GridLayout.ColumnWidth = {max(292,round(span/2)), '1x', max(96,round(span/6.5))};
+            app.GridLayout6_2.ColumnWidth = {'1x',button,button+48+5};
+            app.GridLayout6_3.ColumnWidth = {'1x',button,button,48};
+        end
+
+
+        function nodes = DselectedData(app)
+            % A summary row selects its archive, once, in visible tree order.
+            tree = app.DDataTree;
+            selected = tree.SelectedNodes;
+            if isempty(selected), nodes = selected; return; end
+            for k = 1:numel(selected)
+                if isa(selected(k).Parent,'matlab.ui.container.TreeNode')
+                    selected(k) = selected(k).Parent;
+                end
+            end
+            nodes = tree.Children(ismember(tree.Children,selected));
+            if ~isequal(tree.SelectedNodes(:),nodes(:))
+                tree.SelectedNodes = nodes;
             end
         end
 
+        function DselectAll(app)
+            if isempty(app.DDataTree.Children), return; end
+            app.DDataTree.SelectedNodes = app.DDataTree.Children;
+            app.Drefresh();
+        end
+
+        function Drefresh(app, message)
+            nodes = app.DselectedData();
+            n = numel(nodes);
+            app.DDeleteDataButton.Enable = n > 0;
+            app.DSaveDataButton.Enable = n > 0;
+            app.DPreisionButton.Enable = n > 0;
+            app.DRepsMergeButton.Enable = n > 1;
+            app.DAlgorithmsMergeButton.Enable = n > 1;
+            app.DProblemsMergeButton.Enable = n > 1;
+            app.DRepsSplitButton.Enable = any(arrayfun(@(x) x.NodeData.Reps > 1,nodes));
+            app.DAlgorithmsSplitButton.Enable = any(arrayfun(@(x) numel(x.NodeData.Algorithms) > 1,nodes));
+            app.DProblemsSplitButton.Enable = any(arrayfun(@(x) numel(x.NodeData.Problems) > 1,nodes));
+            selected = ismember(app.DDataTree.Children,nodes);
+            app.DUpButton.Enable = any(diff(selected) > 0);
+            app.DDownButton.Enable = any(diff(selected) < 0);
+            app.DDataLengthButton.Enable = any(arrayfun(@(x) x.UserData.Limits(2) > app.DDataLengthEditField.Value,nodes));
+
+            status = app.DLoadDataorSelectandDeleteSaveDataLabel_5;
+            if n == 0
+                status.Text = {'Load MAT files containing MTOData.'; 'Select any row to use its dataset.'; 'Merge follows the order in the tree.'};
+                return;
+            end
+            info = [nodes.UserData];
+            limits = vertcat(info.Limits);
+            lo = min(limits(:,1)); hi = max(limits(:,2));
+            summary = sprintf('%d selected   |   %d unsaved',n,nnz(endsWith({nodes.Text},' *')));
+            if nargin < 2
+                message = 'Select another dataset to merge.';
+                if n > 1, message = 'Merge follows tree order.'; end
+            end
+            detail = sprintf('%d checkpoints per run',lo);
+            if lo ~= hi
+                detail = sprintf('%d-%d checkpoints. Merge uses the shortest per group.',lo,hi);
+            end
+            status.Text = {summary;message;detail};
+        end
+
+        function DselectNew(app, previous, message)
+            nodes = app.DDataTree.Children(previous+1:end);
+            if ~isempty(nodes)
+                app.DDataTree.SelectedNodes = nodes;
+                if isscalar(nodes), expand(nodes); end
+                scroll(app.DDataTree,nodes(1));
+            end
+            app.Drefresh(sprintf('Added %d. %s',numel(nodes),message));
+        end
+
         function DprocessData(app, operation, argument)
-            nodes = app.DselectedData(1 + strcmp(operation, 'merge'));
-            if isempty(nodes), return; end
+            nodes = app.DselectedData();
+            if numel(nodes) < 1 + strcmp(operation,'merge'), return; end
+            previous = numel(app.DDataTree.Children);
             labels = {'Problems', 'Algorithms', 'Reps'};
+            message = 'Originals unchanged.';
             if strcmp(operation, 'merge')
                 try
                     inputs = arrayfun(@(node) node.NodeData, nodes, 'UniformOutput', false);
                     [data, info] = ProcessMTOData(inputs, operation, argument);
-                    if iscell(data)
-                        for j = 1:numel(data)
-                            label = sprintf('data (Merge %s, group %d/%d, inputs %s)', ...
-                                labels{argument}, j, numel(data), mat2str(info.Groups(j).Inputs));
-                            app.DputDataNode(label, data{j});
+                    if ~iscell(data), data = {data}; end
+                    for j = 1:numel(data)
+                        label = ['Merge ', labels{argument}];
+                        if numel(data) > 1
+                            label = sprintf('%s (group %d/%d, inputs %s)',label,j,numel(data),mat2str(info.Groups(j).Inputs));
                         end
-                    else
-                        app.DputDataNode(['data (Merge ', labels{argument}, ')'], data);
+                        app.DputDataNode(label,data{j},true);
                     end
+                    if info.Downsampled, message = 'Checkpoint histories reduced.'; end
                 catch ME
                     app.showError(ME, 'Data merge failed');
                 end
-                return;
-            end
-            for i = 1:numel(nodes)
-                try
-                    output = ProcessMTOData(nodes(i).NodeData, operation, argument);
-                    if strcmp(operation, 'split')
-                        if numel(output) == 1
-                            uialert(app.MToPUIFigure, ...
-                                ['Only one ', lower(labels{argument}), ' entry in ', nodes(i).Text, '.'], ...
-                                'Data split', 'Icon', 'warning');
-                            continue;
-                        end
-                        for j = 1:numel(output)
-                            switch argument
-                                case 1, suffix = ['Problem: ', output{j}.Problems.Name];
-                                case 2, suffix = ['Algorithm: ', output{j}.Algorithms.Name];
-                                case 3, suffix = ['Rep: ', num2str(j)];
+            else
+                for i = 1:numel(nodes)
+                    try
+                        if strcmp(operation,'reduce') && nodes(i).UserData.Limits(2) <= argument, continue; end
+                        output = ProcessMTOData(nodes(i).NodeData, operation, argument);
+                        name = nodes(i).UserData.Name;
+                        if strcmp(operation, 'split')
+                            if isscalar(output), continue; end
+                            for j = 1:numel(output)
+                                suffix = sprintf('%s %d',labels{argument},j);
+                                if argument ~= 3
+                                    item = output{j}.(labels{argument});
+                                    if isfield(item,'Name') && ~isempty(item.Name), suffix = char(item.Name); end
+                                end
+                                app.DputDataNode([name, ' (', suffix, ')'],output{j},true);
                             end
-                            app.DputDataNode([nodes(i).Text, ' (Split ', suffix, ')'], output{j});
+                        else
+                            label = sprintf('%s (%s %d)',name,operation,argument);
+                            app.DputDataNode(label,output,true);
                         end
-                    else
-                        if strcmp(operation, 'reduce'), suffix = 'Reduced';
-                        else, suffix = 'Precision'; end
-                        app.DputDataNode([nodes(i).Text, ' (', suffix, ')'], output);
+                    catch ME
+                        app.showError(ME, ['Data processing failed: ', nodes(i).Text]);
                     end
-                catch ME
-                    app.showError(ME, ['Data processing failed: ', nodes(i).Text]);
                 end
             end
+            app.DselectNew(previous,message);
         end
 
-        function DmoveData(app, direction)
-            nodes = app.DselectedData(1);
+        function moveSelected(app, tree, direction)
+            if strcmp(tree.Enable,'off'), return; end
+            nodes = tree.Children(ismember(tree.Children,tree.SelectedNodes));
             if direction > 0, nodes = flipud(nodes); end
             for i = 1:numel(nodes)
-                siblings = app.DDataTree.Children;
+                siblings = tree.Children;
                 index = find(siblings == nodes(i)) + direction;
                 if index < 1 || index > numel(siblings) || ismember(siblings(index), nodes)
                     continue;
@@ -823,33 +963,26 @@ classdef MTO_GUI < matlab.apps.AppBase
                 if direction < 0, location = 'before'; else, location = 'after'; end
                 move(nodes(i), siblings(index), location);
             end
-            app.DDataTree.SelectedNodes = nodes;
+            if tree == app.DDataTree, app.Drefresh(); end
         end
 
-        function DputDataNode(app, name, data)
-            node = uitreenode(app.DDataTree, 'Text', name, 'NodeData', data);
-            text = ['Reps: ', num2str(data.Reps)];
-            uitreenode(node, 'Text', text, 'NodeData', text);
-            fields = {'Algorithms', 'Problems'};
-            for i = 1:numel(fields)
-                text = [fields{i}, ':'];
-                group = uitreenode(node, 'Text', text, 'NodeData', text);
-                items = data.(fields{i});
-                for j = 1:numel(items)
-                    uitreenode(group, 'Text', items(j).Name, 'NodeData', items(j).Name);
-                end
+        function DputDataNode(app, name, data, unsaved)
+            [lines, info] = DataTreeSummary(data);
+            tree = app.DDataTree;
+            if ~isempty(tree.Children)
+                existing = [tree.Children.UserData];
+                name = matlab.lang.makeUniqueStrings(name,{existing.Name});
             end
-            drawnow;
-        end
-
-        function DsaveData(app, MTOData)
-            [file, folder] = SelectMTOFile(app.MToPUIFigure, 'save', '*.mat', 'Save Data', 'MTOData.mat');
-            if isequal(file, 0), return; end
-            WriteMTOData(MTOData, fullfile(folder, file));
+            info.Name = name;
+            text = [name info.Suffix];
+            if unsaved, text = [text ' *']; end
+            node = uitreenode(tree,'Text',text,'NodeData',data,'UserData',info);
+            for j = 1:numel(lines)
+                uitreenode(node,'Text',lines{j},'NodeData',lines{j});
+            end
         end
 
     end
-
 
     % Callbacks that handle component events
     methods (Access = private)
@@ -875,6 +1008,24 @@ classdef MTO_GUI < matlab.apps.AppBase
             app.EloadAlgoProb(catalog);
             app.MTOPlatformTabGroup.SelectedTab = app.ExperimentModuleTab;
             app.EloadMetric('Nothing');
+            app.fitToScreen();
+            app.MTOPlatformGridLayout.Scrollable = 'on';
+            app.MToPUIFigure.AutoResizeChildren = 'off';
+            app.MToPUIFigure.SizeChangedFcn = @(~,~) app.resizeLayout();
+            app.resizeLayout();
+            app.EAlgorithmsListBox.DoubleClickedFcn = @(~,e) app.EAlgorithmsAddButtonPushed(e);
+            app.EProblemsListBox.DoubleClickedFcn = @(~,e) app.EProblemsAddButtonPushed(e);
+            for tree = [app.EAlgorithmsTree, app.EProblemsTree]
+                uimenu(tree.ContextMenu,'Text','Move Up','MenuSelectedFcn',@(~,~) app.moveSelected(tree,-1));
+                uimenu(tree.ContextMenu,'Text','Move Down','MenuSelectedFcn',@(~,~) app.moveSelected(tree,1));
+            end
+            app.setupResultToolbar();
+            app.EConvergeButton.Enable = false;
+            app.EParetoButton.Enable = false;
+            app.DDataTree.SelectionChangedFcn = @(~,~) app.Drefresh();
+            app.DDataSelectAllMenu.MenuSelectedFcn = @(~,~) app.DselectAll();
+            app.DDataLengthEditField.ValueChangedFcn = @(~,~) app.Drefresh();
+            app.Drefresh();
         end
 
         % Value changed function: TTaskTypeDropDown
@@ -1220,6 +1371,11 @@ classdef MTO_GUI < matlab.apps.AppBase
                 algo_num = numel(algorithms);
 
                 app.EData = [];
+                app.ESource.Text = 'Current experiment';
+                app.ESource.Tooltip = '';
+                app.ESource.UserData = 'Current experiment';
+                app.EConvergeButton.Enable = false;
+                app.EParetoButton.Enable = false;
                 app.EloadMetric('Nothing');
                 app.EDataTypeDropDown.Value = 'Reps';
                 app.ETableReps = zeros(prob_num, algo_num);
@@ -1559,6 +1715,8 @@ classdef MTO_GUI < matlab.apps.AppBase
                 data = ReadMTOData(fullfile(pathname, file_name));
                 labels = app.getDataLabels(data);
                 names = {data.Algorithms.Name};
+                app.ESource.UserData = file_name;
+                app.ESource.Tooltip = fullfile(pathname,file_name);
                 app.EData = data;
                 app.EloadMetric(labels);
                 app.ETableReps = app.EData.Reps * ones(numel(app.EData.Problems), numel(app.EData.Algorithms));
@@ -1571,6 +1729,10 @@ classdef MTO_GUI < matlab.apps.AppBase
 
         % Button pushed function: ESaveTableButton
         function ESaveTableButtonPushed(app, event)
+            if isempty(app.EData)
+                uialert(app.MToPUIFigure,'Run an experiment or load data first.','Export','Icon','warning');
+                return;
+            end
             msg = 'Select Export Type';
             selection = uiconfirm(app.MToPUIFigure, msg, 'Export', ...
                                  'Options', {'Current Table (tex, xlsx, csv)', 'IOHanalyzer Data (csv)', 'Best Dec/PopDecs (mat)', 'Cancel'}, ...
@@ -1609,8 +1771,8 @@ classdef MTO_GUI < matlab.apps.AppBase
             elseif strcmp(selection, 'Best Dec/PopDecs (mat)')
                 % save best dec of algorithms on problems
 
-                if ~isfield(app.EData.Results(1), 'Dec')
-                    msg = 'No decision variable data in current results!';
+                if ~isfield(app.EData.Results,'Dec') || any(cellfun(@isempty,{app.EData.Results.Dec}))
+                    msg = 'Some runs have no saved decisions. Split the data to export recorded runs.';
                     uiconfirm(app.MToPUIFigure, msg, 'warning', 'Icon', 'warning');
                     return;
                 end
@@ -1694,11 +1856,7 @@ classdef MTO_GUI < matlab.apps.AppBase
 
         % Context menu opening function: DDataContextMenu
         function DDataContextMenuOpening(app, event)
-            % select all data
-
-            if ~isempty(app.DDataTree.Children)
-                app.DDataTree.SelectedNodes = app.DDataTree.Children;
-            end
+            app.DDataSelectAllMenu.Enable = ~isempty(app.DDataTree.Children);
         end
 
         % Button pushed function: DLoadDataButton
@@ -1706,32 +1864,41 @@ classdef MTO_GUI < matlab.apps.AppBase
             [files, folder] = SelectMTOFile(app.MToPUIFigure, 'open', '*.mat', 'Select MTOData files', 'MultiSelect', 'on');
             if isequal(files, 0), return; end
             if ischar(files), files = {files}; end
+            previous = numel(app.DDataTree.Children);
             for i = 1:numel(files)
                 try
                     data = ReadMTOData(fullfile(folder, files{i}));
                     [~, name] = fileparts(files{i});
-                    app.DputDataNode(name, data);
+                    app.DputDataNode(name, data, false);
                 catch ME
                     app.showError(ME, ['Data load failed: ', files{i}]);
                 end
             end
+            app.DselectNew(previous,'Loaded from disk.');
         end
 
         % Button pushed function: DDeleteDataButton
         function DDeleteDataButtonPushed(app, event)
-            delete(app.DselectedData(1));
+            nodes = app.DselectedData();
+            if isempty(nodes), return; end
+            if any(endsWith({nodes.Text},' *'))
+                msg = sprintf('Remove %d datasets including unsaved results? Files on disk are unchanged.',numel(nodes));
+                answer = uiconfirm(app.MToPUIFigure,msg,'Remove Data', ...
+                    'Options',{'Remove','Cancel'},'DefaultOption','Cancel','CancelOption','Cancel');
+                if ~strcmp(answer,'Remove'), return; end
+            end
+            delete(nodes);
+            app.Drefresh();
         end
 
         % Button pushed function: DSaveDataButton
         function DSaveDataButtonPushed(app, event)
-            nodes = app.DselectedData(1);
-            for i = 1:numel(nodes)
-                try
-                    app.DsaveData(nodes(i).NodeData);
-                catch ME
-                    app.showError(ME, ['Data save failed: ', nodes(i).Text]);
-                end
+            nodes = app.DselectedData();
+            saved = SaveSelectedData(app.MToPUIFigure,nodes);
+            for k = find(saved(:))'
+                nodes(k).Text = regexprep(nodes(k).Text,' \*$','');
             end
+            app.Drefresh(sprintf('Saved %d of %d datasets.',nnz(saved),numel(nodes)));
         end
 
         % Button pushed function: DRepsSplitButton
@@ -1776,26 +1943,31 @@ classdef MTO_GUI < matlab.apps.AppBase
 
         % Node text changed function: DDataTree
         function DDataTreeNodeTextChanged(app, event)
-            % update data text
-
             node = event.Node;
-            if isa(node.Parent, 'matlab.ui.container.Tree')
-                % this is data text node
-                node.NodeData.Name = node.Text;
-            else
-                % this is data parameter node, can't change
+            if isa(node.Parent,'matlab.ui.container.TreeNode')
                 node.Text = node.NodeData;
+                return;
             end
+            % A display alias must not replace custom fields in the archive.
+            info = node.UserData;
+            name = strtrim(strrep(regexprep(node.Text,' \*$',''),info.Suffix,''));
+            if ~isempty(name), info.Name = name; end
+            node.UserData = info;
+            node.Text = [info.Name info.Suffix];
+            if endsWith(event.PreviousText,' *'), node.Text = [node.Text ' *']; end
+            app.Drefresh();
         end
 
         % Button pushed function: DUpButton
         function DUpButtonPushed(app, event)
-            app.DmoveData(-1);
+            app.DselectedData();
+            app.moveSelected(app.DDataTree,-1);
         end
 
         % Button pushed function: DDownButton
         function DDownButtonPushed(app, event)
-            app.DmoveData(1);
+            app.DselectedData();
+            app.moveSelected(app.DDataTree,1);
         end
 
         % Button down function: TestModuleTab
@@ -1886,7 +2058,7 @@ classdef MTO_GUI < matlab.apps.AppBase
 
             % Create TestGridLayout
             app.TestGridLayout = uigridlayout(app.TestModuleTab);
-            app.TestGridLayout.ColumnWidth = {160, '3x', 230};
+            app.TestGridLayout.ColumnWidth = {'1.2x', '4x', '1.5x'};
             app.TestGridLayout.RowHeight = {'1x'};
             app.TestGridLayout.BackgroundColor = [1 1 1];
 
@@ -1899,7 +2071,6 @@ classdef MTO_GUI < matlab.apps.AppBase
 
             % Create TP1GridLayout
             app.TP1GridLayout = uigridlayout(app.TPanel1);
-            app.TP1GridLayout.ColumnWidth = {'fit', '1x'};
             app.TP1GridLayout.RowHeight = {'fit', 'fit', 'fit', 'fit', 'fit', 'fit', '1x', 'fit', '1x'};
             app.TP1GridLayout.ColumnSpacing = 5;
             app.TP1GridLayout.RowSpacing = 7;
@@ -1918,7 +2089,7 @@ classdef MTO_GUI < matlab.apps.AppBase
             app.TAlgorithmDropDown.Items = {};
             app.TAlgorithmDropDown.DropDownOpeningFcn = createCallbackFcn(app, @TAlgorithmDropDownOpening, true);
             app.TAlgorithmDropDown.ValueChangedFcn = createCallbackFcn(app, @TAlgorithmDropDownValueChanged, true);
-            app.TAlgorithmDropDown.Tooltip = {'Select algorithm'};
+            app.TAlgorithmDropDown.Tooltip = {'Load an algorithm into the tree.'};
             app.TAlgorithmDropDown.FontSize = 10;
             app.TAlgorithmDropDown.FontWeight = 'bold';
             app.TAlgorithmDropDown.BackgroundColor = [1 1 1];
@@ -1931,7 +2102,7 @@ classdef MTO_GUI < matlab.apps.AppBase
             app.TAlgorithmTree.Multiselect = 'on';
             app.TAlgorithmTree.NodeTextChangedFcn = createCallbackFcn(app, @TAlgorithmTreeNodeTextChanged, true);
             app.TAlgorithmTree.Editable = 'on';
-            app.TAlgorithmTree.Tooltip = {'Click triangle to expand the algorithm, double-click to change the algorithm name or parameter value'};
+            app.TAlgorithmTree.Tooltip = {'Double-click a name or value to edit.'};
             app.TAlgorithmTree.Layout.Row = 7;
             app.TAlgorithmTree.Layout.Column = [1 2];
 
@@ -1940,7 +2111,7 @@ classdef MTO_GUI < matlab.apps.AppBase
             app.TProblemTree.Multiselect = 'on';
             app.TProblemTree.NodeTextChangedFcn = createCallbackFcn(app, @TProblemTreeNodeTextChanged, true);
             app.TProblemTree.Editable = 'on';
-            app.TProblemTree.Tooltip = {'Click triangle to expand the problem, double-click to change the problem name or parameter value'};
+            app.TProblemTree.Tooltip = {'Double-click a name or value to edit.'};
             app.TProblemTree.Layout.Row = 9;
             app.TProblemTree.Layout.Column = [1 2];
 
@@ -1949,7 +2120,7 @@ classdef MTO_GUI < matlab.apps.AppBase
             app.TProblemDropDown.Items = {};
             app.TProblemDropDown.DropDownOpeningFcn = createCallbackFcn(app, @TProblemDropDownOpening, true);
             app.TProblemDropDown.ValueChangedFcn = createCallbackFcn(app, @TProblemDropDownValueChanged, true);
-            app.TProblemDropDown.Tooltip = {'Select problem'};
+            app.TProblemDropDown.Tooltip = {'Load a problem into the tree.'};
             app.TProblemDropDown.FontSize = 10;
             app.TProblemDropDown.FontWeight = 'bold';
             app.TProblemDropDown.BackgroundColor = [1 1 1];
@@ -1969,6 +2140,7 @@ classdef MTO_GUI < matlab.apps.AppBase
             app.TTaskTypeDropDown.Items = {'Multi', 'Many', 'Single'};
             app.TTaskTypeDropDown.ItemsData = {'Multi-task', 'Many-task', 'Single-task'};
             app.TTaskTypeDropDown.ValueChangedFcn = createCallbackFcn(app, @TTaskTypeDropDownValueChanged, true);
+            app.TTaskTypeDropDown.Tooltip = {'Filter lists without changing the trees.'};
             app.TTaskTypeDropDown.FontSize = 10;
             app.TTaskTypeDropDown.FontWeight = 'bold';
             app.TTaskTypeDropDown.BackgroundColor = [1 1 1];
@@ -1989,6 +2161,7 @@ classdef MTO_GUI < matlab.apps.AppBase
             app.TObjectiveTypeDropDown.Items = {'Single', 'Multi'};
             app.TObjectiveTypeDropDown.ItemsData = {'Single-objective', 'Multi-objective'};
             app.TObjectiveTypeDropDown.ValueChangedFcn = createCallbackFcn(app, @TObjectiveTypeDropDownValueChanged, true);
+            app.TObjectiveTypeDropDown.Tooltip = {'Filter lists without changing the trees.'};
             app.TObjectiveTypeDropDown.FontSize = 10;
             app.TObjectiveTypeDropDown.FontWeight = 'bold';
             app.TObjectiveTypeDropDown.BackgroundColor = [1 1 1];
@@ -2006,7 +2179,7 @@ classdef MTO_GUI < matlab.apps.AppBase
 
             % Create TDrawDecCheckBox
             app.TDrawDecCheckBox = uicheckbox(app.TP1GridLayout);
-            app.TDrawDecCheckBox.Tooltip = {'Parallel flag'; '(independent repetitions in parallel)'};
+            app.TDrawDecCheckBox.Tooltip = {'Plot the population in decision space.'};
             app.TDrawDecCheckBox.Text = 'Draw Dec';
             app.TDrawDecCheckBox.FontWeight = 'bold';
             app.TDrawDecCheckBox.Layout.Row = 1;
@@ -2015,7 +2188,7 @@ classdef MTO_GUI < matlab.apps.AppBase
 
             % Create TDrawObjCheckBox
             app.TDrawObjCheckBox = uicheckbox(app.TP1GridLayout);
-            app.TDrawObjCheckBox.Tooltip = {'Parallel flag'; '(independent repetitions in parallel)'};
+            app.TDrawObjCheckBox.Tooltip = {'Plot objectives for multi-objective tasks.'};
             app.TDrawObjCheckBox.Text = 'Draw Obj';
             app.TDrawObjCheckBox.FontWeight = 'bold';
             app.TDrawObjCheckBox.Layout.Row = 1;
@@ -2100,7 +2273,7 @@ classdef MTO_GUI < matlab.apps.AppBase
             app.TShowTypeDropDown = uidropdown(app.TP21GridLayout);
             app.TShowTypeDropDown.Items = {'Tasks Figure (1D Unified)', 'Tasks Figure (1D Real)', 'Tasks Figure (2D Unified)', 'Tasks Figure (2D Real)', 'Feasible Region (2D)', 'Convergence', 'Pareto Front'};
             app.TShowTypeDropDown.ValueChangedFcn = createCallbackFcn(app, @TShowTypeDropDownValueChanged, true);
-            app.TShowTypeDropDown.Tooltip = {'Figure Type'};
+            app.TShowTypeDropDown.Tooltip = {'Choose a plot.'};
             app.TShowTypeDropDown.FontSize = 10;
             app.TShowTypeDropDown.FontWeight = 'bold';
             app.TShowTypeDropDown.BackgroundColor = [1 1 1];
@@ -2115,10 +2288,10 @@ classdef MTO_GUI < matlab.apps.AppBase
             app.TExportButton.BackgroundColor = [1 1 1];
             app.TExportButton.FontSize = 10;
             app.TExportButton.FontWeight = 'bold';
-            app.TExportButton.Tooltip = {''};
+            app.TExportButton.Tooltip = {'Open the plot in a MATLAB figure.'};
             app.TExportButton.Layout.Row = 1;
             app.TExportButton.Layout.Column = 4;
-            app.TExportButton.Text = 'Export Figure';
+            app.TExportButton.Text = 'Open Figure';
 
             % Create SampleNumberEditFieldLabel
             app.SampleNumberEditFieldLabel = uilabel(app.TP21GridLayout);
@@ -2151,7 +2324,7 @@ classdef MTO_GUI < matlab.apps.AppBase
             app.TStartButton.BusyAction = 'cancel';
             app.TStartButton.BackgroundColor = [0.7882 1 0.7882];
             app.TStartButton.FontWeight = 'bold';
-            app.TStartButton.Tooltip = {''};
+            app.TStartButton.Tooltip = {'Run the algorithm and problem in the trees.'};
             app.TStartButton.Layout.Row = 1;
             app.TStartButton.Layout.Column = 2;
             app.TStartButton.Text = 'Start';
@@ -2219,7 +2392,7 @@ classdef MTO_GUI < matlab.apps.AppBase
 
             % Create ExperimentsGridLayout
             app.ExperimentsGridLayout = uigridlayout(app.ExperimentModuleTab);
-            app.ExperimentsGridLayout.ColumnWidth = {140, 160, '4x'};
+            app.ExperimentsGridLayout.ColumnWidth = {'1.4x', '1.6x', '7x'};
             app.ExperimentsGridLayout.RowHeight = {'1x'};
             app.ExperimentsGridLayout.BackgroundColor = [1 1 1];
 
@@ -2246,7 +2419,7 @@ classdef MTO_GUI < matlab.apps.AppBase
             app.EProblemsAddButton.VerticalAlignment = 'top';
             app.EProblemsAddButton.BackgroundColor = [1 1 1];
             app.EProblemsAddButton.FontWeight = 'bold';
-            app.EProblemsAddButton.Tooltip = {'Add Selected Problems'};
+            app.EProblemsAddButton.Tooltip = {'Add selected problems.'};
             app.EProblemsAddButton.Layout.Row = 9;
             app.EProblemsAddButton.Layout.Column = 3;
             app.EProblemsAddButton.Text = 'Add';
@@ -2257,7 +2430,7 @@ classdef MTO_GUI < matlab.apps.AppBase
             app.EAlgorithmsAddButton.VerticalAlignment = 'top';
             app.EAlgorithmsAddButton.BackgroundColor = [1 1 1];
             app.EAlgorithmsAddButton.FontWeight = 'bold';
-            app.EAlgorithmsAddButton.Tooltip = {'Add Selected Algorithms'};
+            app.EAlgorithmsAddButton.Tooltip = {'Add selected algorithms.'};
             app.EAlgorithmsAddButton.Layout.Row = 7;
             app.EAlgorithmsAddButton.Layout.Column = 3;
             app.EAlgorithmsAddButton.Text = 'Add';
@@ -2266,7 +2439,7 @@ classdef MTO_GUI < matlab.apps.AppBase
             app.EAlgorithmsListBox = uilistbox(app.EP1GridLayout);
             app.EAlgorithmsListBox.Items = {};
             app.EAlgorithmsListBox.Multiselect = 'on';
-            app.EAlgorithmsListBox.Tooltip = {'Hold <Control> to select multiple, Hold <Shift> to select a range'};
+            app.EAlgorithmsListBox.Tooltip = {'Double-click to add one, or use Add for several.'};
             app.EAlgorithmsListBox.Layout.Row = 8;
             app.EAlgorithmsListBox.Layout.Column = [1 3];
             app.EAlgorithmsListBox.Value = {};
@@ -2282,7 +2455,7 @@ classdef MTO_GUI < matlab.apps.AppBase
             app.EProblemsListBox = uilistbox(app.EP1GridLayout);
             app.EProblemsListBox.Items = {};
             app.EProblemsListBox.Multiselect = 'on';
-            app.EProblemsListBox.Tooltip = {'Hold Control to select multiple, Hold Shift to select a range'};
+            app.EProblemsListBox.Tooltip = {'Double-click to add one, or use Add for several.'};
             app.EProblemsListBox.Layout.Row = 10;
             app.EProblemsListBox.Layout.Column = [1 3];
             app.EProblemsListBox.Value = {};
@@ -2352,7 +2525,7 @@ classdef MTO_GUI < matlab.apps.AppBase
             app.ERepsEditField.ValueDisplayFormat = '%d';
             app.ERepsEditField.HorizontalAlignment = 'center';
             app.ERepsEditField.FontWeight = 'bold';
-            app.ERepsEditField.Tooltip = {'Number of Independent Repetitions'};
+            app.ERepsEditField.Tooltip = {'Number of independent runs.'};
             app.ERepsEditField.Layout.Row = 2;
             app.ERepsEditField.Layout.Column = 2;
             app.ERepsEditField.Value = 1;
@@ -2364,7 +2537,7 @@ classdef MTO_GUI < matlab.apps.AppBase
             app.EResultsNumEditField.ValueDisplayFormat = '%d';
             app.EResultsNumEditField.HorizontalAlignment = 'center';
             app.EResultsNumEditField.FontWeight = 'bold';
-            app.EResultsNumEditField.Tooltip = {'Convergence Data Length.'; 'Set to 1 to save only the last generation.'; '(Does not affect termination conditions)'};
+            app.EResultsNumEditField.Tooltip = {'Checkpoints per run. Use 1 for the final result.'};
             app.EResultsNumEditField.Layout.Row = 3;
             app.EResultsNumEditField.Layout.Column = 2;
             app.EResultsNumEditField.Value = 50;
@@ -2372,7 +2545,7 @@ classdef MTO_GUI < matlab.apps.AppBase
             % Create ERepsEditFieldLabel
             app.ERepsEditFieldLabel = uilabel(app.GridLayout5);
             app.ERepsEditFieldLabel.FontWeight = 'bold';
-            app.ERepsEditFieldLabel.Tooltip = {'Number of Independent Repetitions'};
+            app.ERepsEditFieldLabel.Tooltip = {'Number of independent runs.'};
             app.ERepsEditFieldLabel.Layout.Row = 2;
             app.ERepsEditFieldLabel.Layout.Column = 1;
             app.ERepsEditFieldLabel.Text = 'Repetitions';
@@ -2380,7 +2553,7 @@ classdef MTO_GUI < matlab.apps.AppBase
             % Create EResultsNumEditFieldLabel
             app.EResultsNumEditFieldLabel = uilabel(app.GridLayout5);
             app.EResultsNumEditFieldLabel.FontWeight = 'bold';
-            app.EResultsNumEditFieldLabel.Tooltip = {'Convergence Data Length.'; 'Set to 1 to save only the last generation.'; '(Does not affect termination conditions)'};
+            app.EResultsNumEditFieldLabel.Tooltip = {'Saved checkpoints, independent of the run budget.'};
             app.EResultsNumEditFieldLabel.Layout.Row = 3;
             app.EResultsNumEditFieldLabel.Layout.Column = 1;
             app.EResultsNumEditFieldLabel.Text = 'Data Length';
@@ -2392,14 +2565,14 @@ classdef MTO_GUI < matlab.apps.AppBase
             app.ERngSeedEditField.ValueDisplayFormat = '%d';
             app.ERngSeedEditField.HorizontalAlignment = 'center';
             app.ERngSeedEditField.FontWeight = 'bold';
-            app.ERngSeedEditField.Tooltip = {'Seed for random number generation'; '(For the r-th independent repetition, use rng(seed + r - 1))'};
+            app.ERngSeedEditField.Tooltip = {'Run r uses seed + r - 1.'};
             app.ERngSeedEditField.Layout.Row = 1;
             app.ERngSeedEditField.Layout.Column = 2;
             app.ERngSeedEditField.Value = 2333;
 
             % Create ERngSeedCheckBox
             app.ERngSeedCheckBox = uicheckbox(app.GridLayout5);
-            app.ERngSeedCheckBox.Tooltip = {'Enable random seed control flag'; '(When checked, each r-th repetition uses rng(seed + r - 1))'};
+            app.ERngSeedCheckBox.Tooltip = {'Use the same seeds across algorithms.'};
             app.ERngSeedCheckBox.Text = 'Rand Seed';
             app.ERngSeedCheckBox.FontWeight = 'bold';
             app.ERngSeedCheckBox.Layout.Row = 1;
@@ -2408,7 +2581,7 @@ classdef MTO_GUI < matlab.apps.AppBase
 
             % Create EParallelCheckBox
             app.EParallelCheckBox = uicheckbox(app.EP1GridLayout);
-            app.EParallelCheckBox.Tooltip = {'Parallel flag'; '(independent repetitions in parallel)'};
+            app.EParallelCheckBox.Tooltip = {'Run repetitions in parallel.'};
             app.EParallelCheckBox.Text = 'Parallel';
             app.EParallelCheckBox.FontWeight = 'bold';
             app.EParallelCheckBox.Layout.Row = 1;
@@ -2416,7 +2589,7 @@ classdef MTO_GUI < matlab.apps.AppBase
 
             % Create ESaveDecCheckBox
             app.ESaveDecCheckBox = uicheckbox(app.EP1GridLayout);
-            app.ESaveDecCheckBox.Tooltip = {'Save decision variables flag'};
+            app.ESaveDecCheckBox.Tooltip = {'Save decisions at checkpoints. Uses more memory.'};
             app.ESaveDecCheckBox.Text = 'SaveDec';
             app.ESaveDecCheckBox.FontWeight = 'bold';
             app.ESaveDecCheckBox.Layout.Row = 1;
@@ -2485,7 +2658,7 @@ classdef MTO_GUI < matlab.apps.AppBase
             app.EAlgorithmsTree.Multiselect = 'on';
             app.EAlgorithmsTree.NodeTextChangedFcn = createCallbackFcn(app, @EAlgorithmsTreeNodeTextChanged, true);
             app.EAlgorithmsTree.Editable = 'on';
-            app.EAlgorithmsTree.Tooltip = {'Click triangle to expand the algorithm, double-click to change the algorithm name or parameter value'};
+            app.EAlgorithmsTree.Tooltip = {'Double-click to edit. Right-click to reorder.'};
             app.EAlgorithmsTree.Layout.Row = 4;
             app.EAlgorithmsTree.Layout.Column = 1;
 
@@ -2494,7 +2667,7 @@ classdef MTO_GUI < matlab.apps.AppBase
             app.EProblemsTree.Multiselect = 'on';
             app.EProblemsTree.NodeTextChangedFcn = createCallbackFcn(app, @EProblemsTreeNodeTextChanged, true);
             app.EProblemsTree.Editable = 'on';
-            app.EProblemsTree.Tooltip = {'Click triangle to expand the problem, double-click to change the problem name or parameter value'};
+            app.EProblemsTree.Tooltip = {'Right-click to reorder or edit shared parameters.'};
             app.EProblemsTree.Layout.Row = 6;
             app.EProblemsTree.Layout.Column = 1;
 
@@ -2524,6 +2697,7 @@ classdef MTO_GUI < matlab.apps.AppBase
             app.EPauseButton.BackgroundColor = [1 1 0.7608];
             app.EPauseButton.FontWeight = 'bold';
             app.EPauseButton.Enable = 'off';
+            app.EPauseButton.Tooltip = {'Parallel runs already submitted will continue.'};
             app.EPauseButton.Layout.Row = 1;
             app.EPauseButton.Layout.Column = 2;
             app.EPauseButton.Text = 'Pause';
@@ -2555,14 +2729,14 @@ classdef MTO_GUI < matlab.apps.AppBase
             app.ESelectedAlgorithmsLabel.FontWeight = 'bold';
             app.ESelectedAlgorithmsLabel.Layout.Row = 1;
             app.ESelectedAlgorithmsLabel.Layout.Column = 1;
-            app.ESelectedAlgorithmsLabel.Text = 'Added Algorithm Tree';
+            app.ESelectedAlgorithmsLabel.Text = 'Algorithms to run';
 
             % Create EAlgorithmsDelButton
             app.EAlgorithmsDelButton = uibutton(app.GridLayout3, 'push');
             app.EAlgorithmsDelButton.ButtonPushedFcn = createCallbackFcn(app, @EAlgorithmsDelButtonPushed, true);
             app.EAlgorithmsDelButton.BackgroundColor = [1 1 1];
             app.EAlgorithmsDelButton.FontWeight = 'bold';
-            app.EAlgorithmsDelButton.Tooltip = {'Delete Selected Algorithms'};
+            app.EAlgorithmsDelButton.Tooltip = {'Remove selected algorithms.'};
             app.EAlgorithmsDelButton.Layout.Row = 1;
             app.EAlgorithmsDelButton.Layout.Column = 2;
             app.EAlgorithmsDelButton.Text = 'Del';
@@ -2583,14 +2757,14 @@ classdef MTO_GUI < matlab.apps.AppBase
             app.ESelectedProblemsLabel.FontWeight = 'bold';
             app.ESelectedProblemsLabel.Layout.Row = 1;
             app.ESelectedProblemsLabel.Layout.Column = 1;
-            app.ESelectedProblemsLabel.Text = 'Added Problem Tree';
+            app.ESelectedProblemsLabel.Text = 'Problems to run';
 
             % Create EProblemsDelButton
             app.EProblemsDelButton = uibutton(app.GridLayout4, 'push');
             app.EProblemsDelButton.ButtonPushedFcn = createCallbackFcn(app, @EProblemsDelButtonPushed, true);
             app.EProblemsDelButton.BackgroundColor = [1 1 1];
             app.EProblemsDelButton.FontWeight = 'bold';
-            app.EProblemsDelButton.Tooltip = {'Delete Selected Problems'};
+            app.EProblemsDelButton.Tooltip = {'Remove selected problems.'};
             app.EProblemsDelButton.Layout.Row = 1;
             app.EProblemsDelButton.Layout.Column = 2;
             app.EProblemsDelButton.Text = 'Del';
@@ -2609,7 +2783,7 @@ classdef MTO_GUI < matlab.apps.AppBase
             app.ESaveDataButton.ButtonPushedFcn = createCallbackFcn(app, @ESaveDataButtonPushed, true);
             app.ESaveDataButton.BackgroundColor = [1 1 1];
             app.ESaveDataButton.FontWeight = 'bold';
-            app.ESaveDataButton.Tooltip = {'Save Finished Data to MAT File'};
+            app.ESaveDataButton.Tooltip = {'Save experiment results to a MAT file.'};
             app.ESaveDataButton.Layout.Row = 1;
             app.ESaveDataButton.Layout.Column = 2;
             app.ESaveDataButton.Text = 'Save Data';
@@ -2619,7 +2793,7 @@ classdef MTO_GUI < matlab.apps.AppBase
             app.ELoadDataButton.ButtonPushedFcn = createCallbackFcn(app, @ELoadDataButtonPushed, true);
             app.ELoadDataButton.BackgroundColor = [1 1 1];
             app.ELoadDataButton.FontWeight = 'bold';
-            app.ELoadDataButton.Tooltip = {'Load Saved MAT Data from File'};
+            app.ELoadDataButton.Tooltip = {'Load results without changing run settings.'};
             app.ELoadDataButton.Layout.Row = 1;
             app.ELoadDataButton.Layout.Column = 1;
             app.ELoadDataButton.Text = 'Load Data';
@@ -2659,10 +2833,10 @@ classdef MTO_GUI < matlab.apps.AppBase
 
             % Create EP3T2GridLayout
             app.EP3T2GridLayout = uigridlayout(app.EP3TGridLayout);
-            app.EP3T2GridLayout.ColumnWidth = {'fit', '3x', '2x', '1x', '3.7x'};
-            app.EP3T2GridLayout.RowHeight = {48};
+            app.EP3T2GridLayout.ColumnWidth = {'1.4x', '1x', 96};
+            app.EP3T2GridLayout.RowHeight = {48, 24};
             app.EP3T2GridLayout.ColumnSpacing = 5;
-            app.EP3T2GridLayout.RowSpacing = 0;
+            app.EP3T2GridLayout.RowSpacing = 4;
             app.EP3T2GridLayout.Padding = [0 0 0 0];
             app.EP3T2GridLayout.Layout.Row = 1;
             app.EP3T2GridLayout.Layout.Column = 1;
@@ -2674,12 +2848,12 @@ classdef MTO_GUI < matlab.apps.AppBase
             app.MetricandShowTypePanel.Title = 'Metric and Show Type';
             app.MetricandShowTypePanel.BackgroundColor = [1 1 1];
             app.MetricandShowTypePanel.Layout.Row = 1;
-            app.MetricandShowTypePanel.Layout.Column = 2;
+            app.MetricandShowTypePanel.Layout.Column = 1;
             app.MetricandShowTypePanel.FontWeight = 'bold';
 
             % Create GridLayout6_2
             app.GridLayout6_2 = uigridlayout(app.MetricandShowTypePanel);
-            app.GridLayout6_2.ColumnWidth = {'1x', '1x', '1x'};
+            app.GridLayout6_2.ColumnWidth = {'1x', 74, 127};
             app.GridLayout6_2.RowHeight = {'1x'};
             app.GridLayout6_2.ColumnSpacing = 5;
             app.GridLayout6_2.RowSpacing = 0;
@@ -2690,7 +2864,7 @@ classdef MTO_GUI < matlab.apps.AppBase
             app.EShowTypeDropDown = uidropdown(app.GridLayout6_2);
             app.EShowTypeDropDown.Items = {'Mean', 'Mean&Std', 'Std', 'Median', 'Best', 'Worst'};
             app.EShowTypeDropDown.ValueChangedFcn = createCallbackFcn(app, @EShowTypeDropDownValueChanged, true);
-            app.EShowTypeDropDown.Tooltip = {'Result Type'};
+            app.EShowTypeDropDown.Tooltip = {'Summarize results across runs.'};
             app.EShowTypeDropDown.FontSize = 10;
             app.EShowTypeDropDown.FontWeight = 'bold';
             app.EShowTypeDropDown.BackgroundColor = [1 1 1];
@@ -2704,7 +2878,7 @@ classdef MTO_GUI < matlab.apps.AppBase
             app.EDataFormatEditField.HorizontalAlignment = 'center';
             app.EDataFormatEditField.FontSize = 10;
             app.EDataFormatEditField.FontWeight = 'bold';
-            app.EDataFormatEditField.Tooltip = {'Data Format Str'};
+            app.EDataFormatEditField.Tooltip = {'Display format, e.g. %.4e or %.3f.'};
             app.EDataFormatEditField.Layout.Row = 1;
             app.EDataFormatEditField.Layout.Column = 2;
             app.EDataFormatEditField.Value = '%d';
@@ -2713,7 +2887,7 @@ classdef MTO_GUI < matlab.apps.AppBase
             app.EDataTypeDropDown = uidropdown(app.GridLayout6_2);
             app.EDataTypeDropDown.Items = {'Reps'};
             app.EDataTypeDropDown.ValueChangedFcn = createCallbackFcn(app, @EDataTypeDropDownValueChanged, true);
-            app.EDataTypeDropDown.Tooltip = {'Performance Metric'};
+            app.EDataTypeDropDown.Tooltip = {'Select a performance metric.'};
             app.EDataTypeDropDown.FontSize = 10;
             app.EDataTypeDropDown.FontWeight = 'bold';
             app.EDataTypeDropDown.BackgroundColor = [1 1 1];
@@ -2727,7 +2901,7 @@ classdef MTO_GUI < matlab.apps.AppBase
             app.StatisticalTestPanel.Title = 'Statistical Test';
             app.StatisticalTestPanel.BackgroundColor = [1 1 1];
             app.StatisticalTestPanel.Layout.Row = 1;
-            app.StatisticalTestPanel.Layout.Column = 3;
+            app.StatisticalTestPanel.Layout.Column = 2;
             app.StatisticalTestPanel.FontWeight = 'bold';
 
             % Create GridLayout6_4
@@ -2742,7 +2916,7 @@ classdef MTO_GUI < matlab.apps.AppBase
             app.EAlgorithmDropDown = uidropdown(app.GridLayout6_4);
             app.EAlgorithmDropDown.Items = {'Algorithm'};
             app.EAlgorithmDropDown.ValueChangedFcn = createCallbackFcn(app, @EAlgorithmDropDownValueChanged, true);
-            app.EAlgorithmDropDown.Tooltip = {'Main Algorithm in Statistical Analysis'};
+            app.EAlgorithmDropDown.Tooltip = {'Compare other algorithms against this one.'};
             app.EAlgorithmDropDown.FontSize = 10;
             app.EAlgorithmDropDown.FontWeight = 'bold';
             app.EAlgorithmDropDown.BackgroundColor = [1 1 1];
@@ -2754,7 +2928,7 @@ classdef MTO_GUI < matlab.apps.AppBase
             app.ETestTypeDropDown = uidropdown(app.GridLayout6_4);
             app.ETestTypeDropDown.Items = {'None', 'Wilcoxon Rank-sum', 'Wilcoxon Signed-rank', 'Wilcoxon Rank-sum (Holm)', 'Wilcoxon Signed-rank (Holm)', 'Friedman (mean)', 'Friedman (all reps)'};
             app.ETestTypeDropDown.ValueChangedFcn = createCallbackFcn(app, @ETestTypeDropDownValueChanged, true);
-            app.ETestTypeDropDown.Tooltip = {'Wilcoxon (Holm) adjusts comparisons with the selected algorithm within each row. Signed-rank pairs runs by repetition index.'};
+            app.ETestTypeDropDown.Tooltip = {'Signed-rank pairs runs. Holm adjusts per row.'};
             app.ETestTypeDropDown.FontSize = 10;
             app.ETestTypeDropDown.FontWeight = 'bold';
             app.ETestTypeDropDown.BackgroundColor = [1 1 1];
@@ -2768,7 +2942,7 @@ classdef MTO_GUI < matlab.apps.AppBase
             app.HighlightPanel.Title = 'Highlight';
             app.HighlightPanel.BackgroundColor = [1 1 1];
             app.HighlightPanel.Layout.Row = 1;
-            app.HighlightPanel.Layout.Column = 4;
+            app.HighlightPanel.Layout.Column = 3;
             app.HighlightPanel.FontWeight = 'bold';
 
             % Create GridLayout6_5
@@ -2784,7 +2958,7 @@ classdef MTO_GUI < matlab.apps.AppBase
             app.EHighlightTypeDropDown = uidropdown(app.GridLayout6_5);
             app.EHighlightTypeDropDown.Items = {'None', 'Best', 'Best&Worst'};
             app.EHighlightTypeDropDown.ValueChangedFcn = createCallbackFcn(app, @EHighlightTypeDropDownValueChanged, true);
-            app.EHighlightTypeDropDown.Tooltip = {'Highlight Type'};
+            app.EHighlightTypeDropDown.Tooltip = {'Mark the best or both extremes in each row.'};
             app.EHighlightTypeDropDown.FontSize = 10;
             app.EHighlightTypeDropDown.FontWeight = 'bold';
             app.EHighlightTypeDropDown.BackgroundColor = [1 1 1];
@@ -2795,25 +2969,24 @@ classdef MTO_GUI < matlab.apps.AppBase
             % Create DrawingSelectTableAreaPanel
             app.DrawingSelectTableAreaPanel = uipanel(app.EP3T2GridLayout);
             app.DrawingSelectTableAreaPanel.BorderType = 'none';
-            app.DrawingSelectTableAreaPanel.Title = 'Drawing (Select Table Area)';
             app.DrawingSelectTableAreaPanel.BackgroundColor = [1 1 1];
-            app.DrawingSelectTableAreaPanel.Layout.Row = 1;
-            app.DrawingSelectTableAreaPanel.Layout.Column = 5;
+            app.DrawingSelectTableAreaPanel.Layout.Row = 2;
+            app.DrawingSelectTableAreaPanel.Layout.Column = 1;
             app.DrawingSelectTableAreaPanel.FontWeight = 'bold';
 
             % Create GridLayout6_3
             app.GridLayout6_3 = uigridlayout(app.DrawingSelectTableAreaPanel);
-            app.GridLayout6_3.ColumnWidth = {'1x', '1x', '1x', '0.7x'};
+            app.GridLayout6_3.ColumnWidth = {'1x', 74, 74, 48};
             app.GridLayout6_3.RowHeight = {'1x'};
             app.GridLayout6_3.ColumnSpacing = 5;
             app.GridLayout6_3.RowSpacing = 0;
-            app.GridLayout6_3.Padding = [0 0 0 5];
+            app.GridLayout6_3.Padding = [0 0 0 0];
             app.GridLayout6_3.BackgroundColor = [1 1 1];
 
             % Create EConvergeTypeDropDown
             app.EConvergeTypeDropDown = uidropdown(app.GridLayout6_3);
             app.EConvergeTypeDropDown.Items = {'Log', 'Log Type2', 'Log Range', 'Normal', 'Norm Range'};
-            app.EConvergeTypeDropDown.Tooltip = {'Y-axis Show Type of Convergence Plot'};
+            app.EConvergeTypeDropDown.Tooltip = {'Y-axis scale for convergence plots.'};
             app.EConvergeTypeDropDown.FontSize = 10;
             app.EConvergeTypeDropDown.FontWeight = 'bold';
             app.EConvergeTypeDropDown.BackgroundColor = [1 1 1];
@@ -2827,7 +3000,7 @@ classdef MTO_GUI < matlab.apps.AppBase
             app.EConvergeButton.BackgroundColor = [1 1 1];
             app.EConvergeButton.FontSize = 10;
             app.EConvergeButton.FontWeight = 'bold';
-            app.EConvergeButton.Tooltip = {'Select data area in Table to draw Metric Convergence plot'};
+            app.EConvergeButton.Tooltip = {'Plot convergence for selected cells.'};
             app.EConvergeButton.Layout.Row = 1;
             app.EConvergeButton.Layout.Column = 2;
             app.EConvergeButton.Text = 'Converge';
@@ -2838,13 +3011,14 @@ classdef MTO_GUI < matlab.apps.AppBase
             app.EParetoButton.BackgroundColor = [1 1 1];
             app.EParetoButton.FontSize = 10;
             app.EParetoButton.FontWeight = 'bold';
-            app.EParetoButton.Tooltip = {'Select data area in Table to draw Median Population Pareto Front'};
+            app.EParetoButton.Tooltip = {'Plot Pareto fronts for selected cells.'};
             app.EParetoButton.Layout.Row = 1;
             app.EParetoButton.Layout.Column = 3;
             app.EParetoButton.Text = 'Pareto';
 
             % Create ESplitCheckBox
             app.ESplitCheckBox = uicheckbox(app.GridLayout6_3);
+            app.ESplitCheckBox.Tooltip = {'Open one figure per selected row.'};
             app.ESplitCheckBox.Text = 'Split';
             app.ESplitCheckBox.FontSize = 10;
             app.ESplitCheckBox.FontWeight = 'bold';
@@ -2855,10 +3029,11 @@ classdef MTO_GUI < matlab.apps.AppBase
             app.ESaveTableButton = uibutton(app.EP3T2GridLayout, 'push');
             app.ESaveTableButton.ButtonPushedFcn = createCallbackFcn(app, @ESaveTableButtonPushed, true);
             app.ESaveTableButton.BackgroundColor = [1 1 1];
+            app.ESaveTableButton.FontSize = 10;
             app.ESaveTableButton.FontWeight = 'bold';
-            app.ESaveTableButton.Tooltip = {'Export Current Table or Convergence Data to File'};
-            app.ESaveTableButton.Layout.Row = 1;
-            app.ESaveTableButton.Layout.Column = 1;
+            app.ESaveTableButton.Tooltip = {'Export the table, curves or saved decisions.'};
+            app.ESaveTableButton.Layout.Row = 2;
+            app.ESaveTableButton.Layout.Column = 3;
             app.ESaveTableButton.Text = 'Export';
 
             % Create DataProcessModuleTab
@@ -2868,6 +3043,7 @@ classdef MTO_GUI < matlab.apps.AppBase
 
             % Create DataProcessGridLayout
             app.DataProcessGridLayout = uigridlayout(app.DataProcessModuleTab);
+            app.DataProcessGridLayout.ColumnWidth = {'0.92x', '1.08x'};
             app.DataProcessGridLayout.RowHeight = {'2x'};
             app.DataProcessGridLayout.BackgroundColor = [1 1 1];
 
@@ -2893,7 +3069,7 @@ classdef MTO_GUI < matlab.apps.AppBase
             app.DDataProcessModuleLabel.FontWeight = 'bold';
             app.DDataProcessModuleLabel.Layout.Row = 1;
             app.DDataProcessModuleLabel.Layout.Column = 1;
-            app.DDataProcessModuleLabel.Text = 'Experiment Data Process ';
+            app.DDataProcessModuleLabel.Text = 'Experiment Data';
 
             % Create DP1Panel1
             app.DP1Panel1 = uipanel(app.DP1GridLayout);
@@ -2914,6 +3090,7 @@ classdef MTO_GUI < matlab.apps.AppBase
             app.DLoadDataButton.ButtonPushedFcn = createCallbackFcn(app, @DLoadDataButtonPushed, true);
             app.DLoadDataButton.BackgroundColor = [0.7412 0.8392 1];
             app.DLoadDataButton.FontWeight = 'bold';
+            app.DLoadDataButton.Tooltip = {'Load one or more MTOData files.'};
             app.DLoadDataButton.Layout.Row = 2;
             app.DLoadDataButton.Layout.Column = 1;
             app.DLoadDataButton.Text = 'Load Data';
@@ -2923,15 +3100,17 @@ classdef MTO_GUI < matlab.apps.AppBase
             app.DDeleteDataButton.ButtonPushedFcn = createCallbackFcn(app, @DDeleteDataButtonPushed, true);
             app.DDeleteDataButton.BackgroundColor = [1 1 0.7608];
             app.DDeleteDataButton.FontWeight = 'bold';
+            app.DDeleteDataButton.Tooltip = {'Remove from the tree only. Files stay on disk.'};
             app.DDeleteDataButton.Layout.Row = 2;
             app.DDeleteDataButton.Layout.Column = 2;
-            app.DDeleteDataButton.Text = 'Delete Data';
+            app.DDeleteDataButton.Text = 'Remove';
 
             % Create DSaveDataButton
             app.DSaveDataButton = uibutton(app.DP1P1GridLayout, 'push');
             app.DSaveDataButton.ButtonPushedFcn = createCallbackFcn(app, @DSaveDataButtonPushed, true);
             app.DSaveDataButton.BackgroundColor = [0.7882 1 0.7882];
             app.DSaveDataButton.FontWeight = 'bold';
+            app.DSaveDataButton.Tooltip = {'Save one file or multiple files to a folder.'};
             app.DSaveDataButton.Layout.Row = 2;
             app.DSaveDataButton.Layout.Column = 3;
             app.DSaveDataButton.Text = 'Save Data';
@@ -2942,7 +3121,7 @@ classdef MTO_GUI < matlab.apps.AppBase
             app.DLoadDataorSelectandDeleteSaveDataLabel_3.VerticalAlignment = 'bottom';
             app.DLoadDataorSelectandDeleteSaveDataLabel_3.Layout.Row = 1;
             app.DLoadDataorSelectandDeleteSaveDataLabel_3.Layout.Column = [2 3];
-            app.DLoadDataorSelectandDeleteSaveDataLabel_3.Text = 'Select data node, click Delete/Save';
+            app.DLoadDataorSelectandDeleteSaveDataLabel_3.Text = 'Selected datasets';
 
             % Create DLoadDataorSelectandDeleteSaveDataLabel_4
             app.DLoadDataorSelectandDeleteSaveDataLabel_4 = uilabel(app.DP1P1GridLayout);
@@ -2950,7 +3129,7 @@ classdef MTO_GUI < matlab.apps.AppBase
             app.DLoadDataorSelectandDeleteSaveDataLabel_4.VerticalAlignment = 'bottom';
             app.DLoadDataorSelectandDeleteSaveDataLabel_4.Layout.Row = 1;
             app.DLoadDataorSelectandDeleteSaveDataLabel_4.Layout.Column = 1;
-            app.DLoadDataorSelectandDeleteSaveDataLabel_4.Text = 'Load data to tree';
+            app.DLoadDataorSelectandDeleteSaveDataLabel_4.Text = 'Import';
 
             % Create DP1Panel2
             app.DP1Panel2 = uipanel(app.DP1GridLayout);
@@ -2972,34 +3151,37 @@ classdef MTO_GUI < matlab.apps.AppBase
             app.DSelectandSplitDataLabel.VerticalAlignment = 'bottom';
             app.DSelectandSplitDataLabel.Layout.Row = 1;
             app.DSelectandSplitDataLabel.Layout.Column = [1 3];
-            app.DSelectandSplitDataLabel.Text = 'Select data node, click Split button';
+            app.DSelectandSplitDataLabel.Text = 'Split by';
 
             % Create DRepsSplitButton
             app.DRepsSplitButton = uibutton(app.DP1P2GridLayout, 'push');
             app.DRepsSplitButton.ButtonPushedFcn = createCallbackFcn(app, @DRepsSplitButtonPushed, true);
             app.DRepsSplitButton.BackgroundColor = [1 1 1];
             app.DRepsSplitButton.FontWeight = 'bold';
+            app.DRepsSplitButton.Tooltip = {'Create one dataset per repetition.'};
             app.DRepsSplitButton.Layout.Row = 2;
             app.DRepsSplitButton.Layout.Column = 1;
-            app.DRepsSplitButton.Text = 'Reps Split';
+            app.DRepsSplitButton.Text = 'Reps';
 
             % Create DAlgorithmsSplitButton
             app.DAlgorithmsSplitButton = uibutton(app.DP1P2GridLayout, 'push');
             app.DAlgorithmsSplitButton.ButtonPushedFcn = createCallbackFcn(app, @DAlgorithmsSplitButtonPushed, true);
             app.DAlgorithmsSplitButton.BackgroundColor = [1 1 1];
             app.DAlgorithmsSplitButton.FontWeight = 'bold';
+            app.DAlgorithmsSplitButton.Tooltip = {'Create one dataset per algorithm.'};
             app.DAlgorithmsSplitButton.Layout.Row = 2;
             app.DAlgorithmsSplitButton.Layout.Column = 2;
-            app.DAlgorithmsSplitButton.Text = 'Algorithm Split';
+            app.DAlgorithmsSplitButton.Text = 'Algorithm';
 
             % Create DProblemsSplitButton
             app.DProblemsSplitButton = uibutton(app.DP1P2GridLayout, 'push');
             app.DProblemsSplitButton.ButtonPushedFcn = createCallbackFcn(app, @DProblemsSplitButtonPushed, true);
             app.DProblemsSplitButton.BackgroundColor = [1 1 1];
             app.DProblemsSplitButton.FontWeight = 'bold';
+            app.DProblemsSplitButton.Tooltip = {'Create one dataset per problem.'};
             app.DProblemsSplitButton.Layout.Row = 2;
             app.DProblemsSplitButton.Layout.Column = 3;
-            app.DProblemsSplitButton.Text = 'Problem Split';
+            app.DProblemsSplitButton.Text = 'Problem';
 
             % Create DP1Panel3
             app.DP1Panel3 = uipanel(app.DP1GridLayout);
@@ -3021,34 +3203,37 @@ classdef MTO_GUI < matlab.apps.AppBase
             app.DSelectandMergeDataLabel.VerticalAlignment = 'bottom';
             app.DSelectandMergeDataLabel.Layout.Row = 1;
             app.DSelectandMergeDataLabel.Layout.Column = [1 3];
-            app.DSelectandMergeDataLabel.Text = 'Select data node, click Merge button';
+            app.DSelectandMergeDataLabel.Text = 'Merge by';
 
             % Create DRepsMergeButton
             app.DRepsMergeButton = uibutton(app.DP1P3GridLayout, 'push');
             app.DRepsMergeButton.ButtonPushedFcn = createCallbackFcn(app, @DRepsMergeButtonPushed, true);
             app.DRepsMergeButton.BackgroundColor = [1 1 1];
             app.DRepsMergeButton.FontWeight = 'bold';
+            app.DRepsMergeButton.Tooltip = {'Combine repetitions in tree order.'};
             app.DRepsMergeButton.Layout.Row = 2;
             app.DRepsMergeButton.Layout.Column = 1;
-            app.DRepsMergeButton.Text = 'Reps Merge';
+            app.DRepsMergeButton.Text = 'Reps';
 
             % Create DAlgorithmsMergeButton
             app.DAlgorithmsMergeButton = uibutton(app.DP1P3GridLayout, 'push');
             app.DAlgorithmsMergeButton.ButtonPushedFcn = createCallbackFcn(app, @DAlgorithmsMergeButtonPushed, true);
             app.DAlgorithmsMergeButton.BackgroundColor = [1 1 1];
             app.DAlgorithmsMergeButton.FontWeight = 'bold';
+            app.DAlgorithmsMergeButton.Tooltip = {'Combine algorithms in tree order.'};
             app.DAlgorithmsMergeButton.Layout.Row = 2;
             app.DAlgorithmsMergeButton.Layout.Column = 2;
-            app.DAlgorithmsMergeButton.Text = 'Algorithm Merge';
+            app.DAlgorithmsMergeButton.Text = 'Algorithm';
 
             % Create DProblemsMergeButton
             app.DProblemsMergeButton = uibutton(app.DP1P3GridLayout, 'push');
             app.DProblemsMergeButton.ButtonPushedFcn = createCallbackFcn(app, @DProblemsMergeButtonPushed, true);
             app.DProblemsMergeButton.BackgroundColor = [1 1 1];
             app.DProblemsMergeButton.FontWeight = 'bold';
+            app.DProblemsMergeButton.Tooltip = {'Combine problems in tree order.'};
             app.DProblemsMergeButton.Layout.Row = 2;
             app.DProblemsMergeButton.Layout.Column = 3;
-            app.DProblemsMergeButton.Text = 'Problem Merge';
+            app.DProblemsMergeButton.Text = 'Problem';
 
             % Create DP1Panel4
             app.DP1Panel4 = uipanel(app.DP1GridLayout);
@@ -3070,22 +3255,24 @@ classdef MTO_GUI < matlab.apps.AppBase
             app.DUpandDownDataLabel.VerticalAlignment = 'bottom';
             app.DUpandDownDataLabel.Layout.Row = 1;
             app.DUpandDownDataLabel.Layout.Column = [1 4];
-            app.DUpandDownDataLabel.Text = 'Select data node, click Up or Down button';
+            app.DUpandDownDataLabel.Text = 'Merge order';
 
             % Create DUpButton
             app.DUpButton = uibutton(app.DP1P4GridLayout, 'push');
             app.DUpButton.ButtonPushedFcn = createCallbackFcn(app, @DUpButtonPushed, true);
             app.DUpButton.BackgroundColor = [1 1 1];
             app.DUpButton.FontWeight = 'bold';
+            app.DUpButton.Tooltip = {'Move up in the merge order.'};
             app.DUpButton.Layout.Row = 2;
             app.DUpButton.Layout.Column = 2;
-            app.DUpButton.Text = 'UP';
+            app.DUpButton.Text = 'Up';
 
             % Create DDownButton
             app.DDownButton = uibutton(app.DP1P4GridLayout, 'push');
             app.DDownButton.ButtonPushedFcn = createCallbackFcn(app, @DDownButtonPushed, true);
             app.DDownButton.BackgroundColor = [1 1 1];
             app.DDownButton.FontWeight = 'bold';
+            app.DDownButton.Tooltip = {'Move down in the merge order.'};
             app.DDownButton.Layout.Row = 2;
             app.DDownButton.Layout.Column = 3;
             app.DDownButton.Text = 'Down';
@@ -3094,10 +3281,10 @@ classdef MTO_GUI < matlab.apps.AppBase
             app.DLoadDataorSelectandDeleteSaveDataLabel_5 = uilabel(app.DP1GridLayout);
             app.DLoadDataorSelectandDeleteSaveDataLabel_5.HorizontalAlignment = 'center';
             app.DLoadDataorSelectandDeleteSaveDataLabel_5.WordWrap = 'on';
-            app.DLoadDataorSelectandDeleteSaveDataLabel_5.FontSize = 14;
+            app.DLoadDataorSelectandDeleteSaveDataLabel_5.FontSize = 13;
             app.DLoadDataorSelectandDeleteSaveDataLabel_5.Layout.Row = 2;
             app.DLoadDataorSelectandDeleteSaveDataLabel_5.Layout.Column = 1;
-            app.DLoadDataorSelectandDeleteSaveDataLabel_5.Text = {'Load saved data of Experiment Module first.'; 'Select Data Root-Node to merge or split.'; 'Hold Control to select multiple data.'};
+            app.DLoadDataorSelectandDeleteSaveDataLabel_5.Text = {'Load MAT files containing MTOData.'; 'Select any row to use its dataset.'; 'Merge follows the order in the tree.'};
 
             % Create DP1Panel5
             app.DP1Panel5 = uipanel(app.DP1GridLayout);
@@ -3120,16 +3307,17 @@ classdef MTO_GUI < matlab.apps.AppBase
             app.DDPreisionButtonDataLabel.VerticalAlignment = 'bottom';
             app.DDPreisionButtonDataLabel.Layout.Row = 1;
             app.DDPreisionButtonDataLabel.Layout.Column = [1 4];
-            app.DDPreisionButtonDataLabel.Text = 'Select data node, set precision, click adjust';
+            app.DDPreisionButtonDataLabel.Text = 'Round Obj and CV  (-4 = 0.0001)';
 
             % Create DPreisionButton
             app.DPreisionButton = uibutton(app.DP1P5GridLayout, 'push');
             app.DPreisionButton.ButtonPushedFcn = createCallbackFcn(app, @DPreisionButtonPushed, true);
             app.DPreisionButton.BackgroundColor = [1 1 1];
             app.DPreisionButton.FontWeight = 'bold';
+            app.DPreisionButton.Tooltip = {'Small constraint violations may round to zero.'};
             app.DPreisionButton.Layout.Row = 2;
             app.DPreisionButton.Layout.Column = 3;
-            app.DPreisionButton.Text = 'Precision Adjust';
+            app.DPreisionButton.Text = 'Adjust Precision';
 
             % Create DPreisionEditField
             app.DPreisionEditField = uieditfield(app.DP1P5GridLayout, 'numeric');
@@ -3137,7 +3325,7 @@ classdef MTO_GUI < matlab.apps.AppBase
             app.DPreisionEditField.ValueDisplayFormat = '%d';
             app.DPreisionEditField.HorizontalAlignment = 'center';
             app.DPreisionEditField.FontWeight = 'bold';
-            app.DPreisionEditField.Tooltip = {''};
+            app.DPreisionEditField.Tooltip = {'Use -4 for four decimal places.'};
             app.DPreisionEditField.Layout.Row = 2;
             app.DPreisionEditField.Layout.Column = 2;
             app.DPreisionEditField.Value = -4;
@@ -3156,7 +3344,7 @@ classdef MTO_GUI < matlab.apps.AppBase
             app.DDataLengthLabel.VerticalAlignment = 'bottom';
             app.DDataLengthLabel.Layout.Row = 1;
             app.DDataLengthLabel.Layout.Column = [1 4];
-            app.DDataLengthLabel.Text = 'Select data node, reduce Data Length, click adjust';
+            app.DDataLengthLabel.Text = 'Maximum checkpoints per run';
 
             % Create DDataLengthEditField
             app.DDataLengthEditField = uieditfield(app.GridLayout6, 'numeric');
@@ -3165,7 +3353,7 @@ classdef MTO_GUI < matlab.apps.AppBase
             app.DDataLengthEditField.ValueDisplayFormat = '%d';
             app.DDataLengthEditField.HorizontalAlignment = 'center';
             app.DDataLengthEditField.FontWeight = 'bold';
-            app.DDataLengthEditField.Tooltip = {''};
+            app.DDataLengthEditField.Tooltip = {'Use 1 to keep only the last checkpoint.'};
             app.DDataLengthEditField.Layout.Row = 2;
             app.DDataLengthEditField.Layout.Column = 2;
             app.DDataLengthEditField.Value = 30;
@@ -3175,9 +3363,10 @@ classdef MTO_GUI < matlab.apps.AppBase
             app.DDataLengthButton.ButtonPushedFcn = createCallbackFcn(app, @DDataLengthButtonPushed, true);
             app.DDataLengthButton.BackgroundColor = [1 1 1];
             app.DDataLengthButton.FontWeight = 'bold';
+            app.DDataLengthButton.Tooltip = {'Shorten longer runs and keep the originals.'};
             app.DDataLengthButton.Layout.Row = 2;
             app.DDataLengthButton.Layout.Column = 3;
-            app.DDataLengthButton.Text = 'DataLen Reduce';
+            app.DDataLengthButton.Text = 'Reduce';
 
             % Create DPanel2
             app.DPanel2 = uipanel(app.DataProcessGridLayout);
@@ -3198,7 +3387,7 @@ classdef MTO_GUI < matlab.apps.AppBase
             app.DDataTree.Multiselect = 'on';
             app.DDataTree.NodeTextChangedFcn = createCallbackFcn(app, @DDataTreeNodeTextChanged, true);
             app.DDataTree.Editable = 'on';
-            app.DDataTree.Tooltip = {'Select Root-Node to perform.'; 'Click the triangle to display metadata.'};
+            app.DDataTree.Tooltip = {'P = problems, A = algorithms, CP = checkpoints.'; 'Double-click a name to rename. * means unsaved.'};
             app.DDataTree.Layout.Row = 1;
             app.DDataTree.Layout.Column = 1;
 
@@ -3239,7 +3428,7 @@ classdef MTO_GUI < matlab.apps.AppBase
             app.EditPublicParaMenu = uimenu(app.SelectedProbContextMenu);
             app.EditPublicParaMenu.MenuSelectedFcn = createCallbackFcn(app, @EEditPublicParaMenuSelected, true);
             app.EditPublicParaMenu.Accelerator = 'e';
-            app.EditPublicParaMenu.Text = 'Edit Public Para';
+            app.EditPublicParaMenu.Text = 'Edit Shared Parameters';
             
             % Assign app.SelectedProbContextMenu
             app.EProblemsTree.ContextMenu = app.SelectedProbContextMenu;

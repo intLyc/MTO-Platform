@@ -96,7 +96,7 @@ Test selects IGD when every task has a known front, fixed-point HV when all poin
 
 * **Algorithm selection:** select and open an algorithm to modify parameters (double-click).
 * **Problem selection:** select and open a problem to modify parameters.
-* **Run:** click **Start**.
+* **Run** — Filters change the available choices. Choosing an item updates its parameter tree. **Start** uses the two loaded trees, so you can keep a single-task algorithm while choosing a multi-task problem.
 * **View figures:**
 
   * 1D Task Figure (normalized / real)
@@ -122,13 +122,13 @@ Test selects IGD when every task has a known front, fixed-point HV when all poin
 
 2. **Algorithm selection:**
 
-   * Click **Add** to add algorithms to Selected Algorithms
+   * Double-click one algorithm or select several and click **Add**. Right-click a loaded algorithm to **Move Up** or **Move Down**.
    * Expand and double-click to edit parameters or algorithm names
    * Multi-selectable; right-click to select all
 
 3. **Problem selection:**
 
-   * Click **Add** to add problems to Selected Problems
+   * Double-click one problem or select several and click **Add**. Right-click loaded problems to reorder them or edit shared parameters.
    * Expand and double-click to edit parameters or problem names
    * Multi-selectable; right-click to select all
 
@@ -141,11 +141,11 @@ Test selects IGD when every task has a known front, fixed-point HV when all poin
 5. **Table Statistics:**
 
    * Display metrics and draw convergence plots / Pareto front
-   * Data type: Mean, Mean&Std, Std, Median, Best, Worst
-   * Statistical test: None, Wilcoxon, Friedman
+   * Use **Metric** to select a score and **Format** to set display precision. **Summary** offers Mean, Mean&Std, Std, Median, Best and Worst.
+   * Choose Wilcoxon, Friedman or None under **Stat. test**. **Baseline** selects the comparison algorithm and **Highlight** controls which values are marked.
    * Wilcoxon tests use individual runs to assess significance. For significant results, `+` and `-` indicate a better or worse table statistic than Base, respectively. The comparison uses values before formatting and the mean for Mean&Std. Ties and non-significant results show `=`. Undefined tests have no symbol.
-   * Highlight data: None, Highlight best, Highlight best & worst
-   * Click **Save** to export a table. With **Save Dec** enabled during the run, **Best Dec/PopDecs (mat)** exports the decisions of the best measured run per row. The selected metric determines whether to minimize or maximize.
+   * The second row shows the data source. Hover over the filename for its full path. `stored metric` indicates a saved score. `reference override` indicates a reference chosen for this analysis.
+   * Click **Export** to export a table. With **Save Dec** enabled during the run, **Best Dec/PopDecs (mat)** exports the decisions of the best measured run per row. The selected metric determines whether to minimize or maximize.
    * Select the table cells again after changing metrics or loading data. For a score-only archive, MToP tries to reconstruct missing plots from the recorded results. If it cannot verify the scores, it keeps the table and explains why the plot is unavailable.
 
 6. **Read / Save Data**
@@ -156,13 +156,14 @@ Test selects IGD when every task has a known front, fixed-point HV when all poin
 
 ### 3. Data Process Module
 
-<img src="./ReadmeFigure/DataProcess.png" width="600px">
+<img src="./ReadmeFigure/DataProcess-GUI.png" width="760px" alt="CMT results split by algorithm and merged again">
 
-1. **Read Data:** click **Load Data** to add data to Data Tree
-2. **Delete Data:** select and click **Delete Data**
-3. **Save Data:** select and click **Save Data**
-4. **Data Split:** by Reps, Algorithms, Problems
-5. **Data Merge:** by Reps, Algorithms, Problems
+The example splits CMT into MFEA and MFDE results. Select both and click **Algorithm** under **Merge by** to recombine them. The tree keeps the original and both intermediate datasets. The [earlier workflow diagram](./ReadmeFigure/DataProcess.png) shows the previous layout.
+
+1. **Load Data** opens one or more MAT files. Each root shows counts of problems (P), algorithms (A), repetitions (Reps) and checkpoints (CP). Expand it for names, decision coverage and stored metrics. Selecting any detail row selects its dataset once.
+2. Use **Up / Down** to set the order. Choose Reps, Algorithm or Problem under **Split by** or **Merge by**. The new results are selected and marked with an asterisk until saved. Split mixed single- and multi-objective data by problem before viewing Pareto metrics.
+3. **Adjust Precision** rounds objectives and constraint violations. Use `-4` for four decimal places. Small violations may round to zero. **Reduce** skips datasets already within the checkpoint limit.
+4. Double-click a root to rename it for display. **Save Data** prompts for one file or a folder for multiple files. Batch saves number conflicting names automatically. **Remove** leaves files on disk intact.
 
 Load existing and new `MTOData` files together. The GUI merges in tree order and aligns matching settings on the other axes. If only part of the experiment overlaps, the tree shows separate groups and their input numbers. All groups can be saved, split or combined again. For example, merging algorithms with 20 and 30 repetitions produces a joint group of 20 and a separate group of 10.
 

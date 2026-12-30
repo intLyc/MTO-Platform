@@ -1,5 +1,6 @@
 function [file, folder] = SelectMTOFile(owner, action, filter, title, varargin)
 %SELECTMTOFILE Share the last confirmed folder across standard file dialogs.
+% The 'folder' action returns the selected directory or 0 in both outputs.
 initial = fileparts(fileparts(fileparts(mfilename('fullpath'))));
 if ispref('MToP','LastFolder')
     previous = getpref('MToP','LastFolder');
@@ -10,12 +11,15 @@ end
 if ~endsWith(initial,filesep), initial = [initial filesep]; end
 
 % The native chooser can appear behind the app. Restore the original
-% window on selection, cancellation or an exception from either dialog.
+% window on selection, cancellation or a dialog error.
 if isgraphics(owner) && strcmp(owner.Visible,'on')
     restore = onCleanup(@() restoreWindow(owner));
     owner.Visible = 'off';
 end
-if strcmp(action,'save')
+if strcmp(action,'folder')
+    folder = uigetdir(initial,title);
+    file = folder;
+elseif strcmp(action,'save')
     if ~isempty(varargin), initial = fullfile(initial,varargin{1}); end
     [file,folder] = uiputfile(filter,title,initial);
 else

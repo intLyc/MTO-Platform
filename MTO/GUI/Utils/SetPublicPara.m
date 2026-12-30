@@ -57,10 +57,10 @@ classdef SetPublicPara < matlab.ui.componentcontainer.ComponentContainer
                 comp.Fields(p).Placeholder = 'Mixed (unchanged)';
                 if comp.EditableFields(p)
                     comp.Fields(p).Enable = 'on';
-                    comp.Fields(p).Tooltip = 'Enter a value to apply to all selected problems; leave blank to keep existing values.';
+                    comp.Fields(p).Tooltip = 'Apply to all selected problems. Blank keeps current values.';
                 else
                     comp.Fields(p).Enable = 'off';
-                    comp.Fields(p).Tooltip = 'This parameter is fixed or is not editable in every selected problem.';
+                    comp.Fields(p).Tooltip = 'Some selected problems fix this parameter.';
                 end
             end
             comp.ApplyButton.Enable = any(comp.EditableFields);
