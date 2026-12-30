@@ -97,7 +97,7 @@ methods
                 % Evaluation
                 offspring = Algo.Evaluation(offspring, Prob, t);
                 % Selection
-                [~, replace] = Selection_Tournament(population{t}, offspring);
+                [~, replace] = replacePairwise(population{t}, offspring);
                 replace = reshape(replace, 1, []);
 
                 % Calculate probability of archive use
@@ -169,9 +169,9 @@ methods
             end
 
             if rand() < 0.5
-                offspring(i).Dec = DE_Crossover(offspring(i).Dec, population(i).Dec, CRb);
+                offspring(i).Dec = binomialCrossover(offspring(i).Dec, population(i).Dec, CRb);
             else
-                offspring(i).Dec = DE_Crossover_Exp(offspring(i).Dec, population(i).Dec, population(i).CR);
+                offspring(i).Dec = exponentialCrossover(offspring(i).Dec, population(i).Dec, population(i).CR);
             end
 
             % offspring(i).Dec(offspring(i).Dec > 1) = 1;

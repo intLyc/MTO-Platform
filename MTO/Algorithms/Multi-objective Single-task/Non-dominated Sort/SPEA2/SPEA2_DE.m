@@ -50,7 +50,7 @@ methods
 
     function run(Algo, Prob)
         % Initialize
-        population = Initialization(Algo, Prob, Individual);
+        population = initializePopulations(Algo, Prob, Individual);
         for t = 1:Prob.T
             [population{t}, Fitness{t}] = Selection_SPEA2(population{t}, Prob.N);
         end
@@ -75,10 +75,10 @@ methods
             A(A == i) = []; x1 = A(1); x2 = A(2); x3 = A(3);
 
             offspring(i).Dec = population(x1).Dec + Algo.F * (population(x2).Dec - population(x3).Dec);
-            offspring(i).Dec = DE_Crossover(offspring(i).Dec, population(i).Dec, Algo.CR);
-            offspring(i).Dec = GA_Mutation(offspring(i).Dec, Algo.MuM);
+            offspring(i).Dec = binomialCrossover(offspring(i).Dec, population(i).Dec, Algo.CR);
+            offspring(i).Dec = polynomialMutation(offspring(i).Dec, Algo.MuM);
 
-            offspring(i).Dec = BoundaryClip(offspring(i).Dec);
+            offspring(i).Dec = clipNormalizedDecisions(offspring(i).Dec);
         end
     end
 end

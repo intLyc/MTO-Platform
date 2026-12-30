@@ -15,6 +15,7 @@ function [figs, files] = mto_plot(R, kind, varargin)
 %
 %   See also mto_metric, mto_preview, mto_table.
 
+session = mto_session('path'); %#ok<NASGU>
 p = inputParser;
 p.PartialMatching = false;
 addParameter(p, 'Rows', []);

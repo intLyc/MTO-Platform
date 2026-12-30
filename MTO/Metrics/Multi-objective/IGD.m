@@ -12,7 +12,7 @@ function result = IGD(MTOData, varargin)
 %--------------------------------------------------------------------------
 
 result = CreateMetricResult(MTOData, 'Min', false, true);
-result = ComputeParetoMetric(MTOData, result, false, @prepare, varargin{:});
+result = ComputeParetoMetric(MTOData, result, false, @prepare, mfilename, varargin{:});
 end
 
 function evaluate = prepare(~, ~, ~, reference)

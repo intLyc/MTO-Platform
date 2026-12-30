@@ -22,6 +22,11 @@ if ~isfield(data.Results,'Dec') && isfield(data,'Meta') && isstruct(data.Meta) &
     info.UnalignedDecisions = nnz(available & reshape([partial.Unaligned],size(partial)));
 end
 info.FinalObjectiveOnly = nnz(layout.FinalObjectiveOnly);
+if isfield(data.Problems,'M') && any([data.Problems.M]>1)
+    info.Reference = ReferenceSummary(ResolveMTOReference(data),data);
+end
+[~,partialNames] = readPartialMetrics(data);
+if ~isempty(partialNames), info.PartialMetrics = unique(partialNames,'stable'); end
 info.RecordedFE = 0;
 info.Metrics = struct('Name',{},'Provenance',{});
 if isfield(data,'Metrics') && isstruct(data.Metrics) && isfield(data.Metrics,'Name')

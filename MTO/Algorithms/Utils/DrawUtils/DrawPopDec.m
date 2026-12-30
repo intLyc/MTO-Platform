@@ -4,7 +4,7 @@ classdef DrawPopDec < handle
 % Example:
 % dpd = DrawPopDec(Algo, Prob); % Initialize Object
 % while Algo.notTerminated(Prob, population) % Main Loop
-% dpd.update(Prob, population); % Dynamic Update Population
+% dpd.update(Algo, Prob, population); % Dynamic Update Population
 
 %------------------------------- Copyright --------------------------------
 % Copyright (c) Yanchi Li. You are free to use the MToP for research
@@ -17,6 +17,7 @@ classdef DrawPopDec < handle
 properties (SetAccess = private)
     fig
     tiled
+    TaskAxes
     hplot
 end
 
@@ -31,57 +32,44 @@ methods
         title(obj.tiled, [Algo.Name, ' on ', Prob.Name]);
         xlabel(obj.tiled, 'Dimension');
         ylabel(obj.tiled, 'Unified Decision Variables');
-        for t = 1:Prob.T
-            nexttile
-        end
+        obj.TaskAxes = gobjects(1, Prob.T);
+        obj.hplot = cell(1, Prob.T);
 
         for t = 1:Prob.T
-            cla(obj.tiled.Children(end - t + 1))
-            for i = 1:Prob.N
-                obj.hplot{t}{i} = plot(obj.tiled.Children(end - t + 1), 0);
-                obj.hplot{t}{i}.Color = [.2, .2, .2];
-                obj.hplot{t}{i}.LineWidth = 1;
-                hold(obj.tiled.Children(end - t + 1), 'on');
+            ax = nexttile(obj.tiled);
+            obj.TaskAxes(t) = ax;
+            obj.hplot{t} = {};
+            hold(ax, 'on');
+            if Prob.D(t) == 1
+                xlim(ax, [.5, 1.5]);
+                xticks(ax, 1);
+            else
+                xlim(ax, [1, Prob.D(t)]);
             end
-            xlim(obj.tiled.Children(end - t + 1), [1, Prob.D(t)]);
-            ylim(obj.tiled.Children(end - t + 1), [0, 1]);
-            title(obj.tiled.Children(end - t + 1), ['Task ', num2str(t)]);
-            grid(obj.tiled.Children(end - t + 1), 'on');
+            ylim(ax, [0, 1]);
+            title(ax, ['Task ', num2str(t)]);
+            grid(ax, 'on');
             % Keep plot box proportions fixed when resizing the window.
-            pbaspect(obj.tiled.Children(end - t + 1), [4, 3, 1]);
-            drawnow;
+            pbaspect(ax, [4, 3, 1]);
         end
+        drawnow;
     end
 
     function obj = update(obj, Algo, Prob, Pop)
-        if ~isa(Pop, 'cell')
+        if ~isgraphics(obj.fig), return; end
+        if ~iscell(Pop)
             Pop = MF2MP(Pop, Prob.T);
         end
         for t = 1:Prob.T
-            lenPop = length(Pop{t});
-            for i = 1:min(lenPop, length(obj.hplot{t}))
-                set(obj.hplot{t}{i}, 'YData', Pop{t}(i).Dec)
-            end
-            for i = min(lenPop, length(obj.hplot{t})) + 1:lenPop
-                obj.hplot{t}{i} = plot(Pop{t}(i).Dec);
-                obj.hplot{t}{i}.Color = [.2, .2, .2];
-                obj.hplot{t}{i}.LineWidth = 1;
-                hold(obj.tiled.Children(end - t + 1), 'on');
-            end
-            if lenPop < length(obj.hplot{t})
-                for i = length(obj.hplot{t}):-1:lenPop + 1
-                    % set(obj.hplot{t}{i}, 'YData', []);
-                    delete(obj.hplot{t}{i})
-                    obj.hplot{t}(i) = [];
-                end
-            end
-            drawnow;
+            obj.hplot{t} = updatePopulationPlot(obj.TaskAxes(t), obj.hplot{t}, ...
+                Pop{t}, 'Dec', Prob.D(t));
         end
         title(obj.tiled, [Algo.Name, ' on ', Prob.Name, ' Gen=', num2str(Algo.Gen)]);
+        drawnow;
     end
 
     function obj = close(obj)
-        close(obj.fig)
+        if isgraphics(obj.fig), close(obj.fig); end
     end
 end
 end

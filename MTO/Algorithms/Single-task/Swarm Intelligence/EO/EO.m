@@ -46,7 +46,7 @@ methods
 
     function run(Algo, Prob)
         % Initialization
-        population = Initialization(Algo, Prob, Individual);
+        population = initializePopulations(Algo, Prob, Individual);
         dim = max(Prob.D);
         for t = 1:Prob.T
             for i = 1:4
@@ -83,7 +83,7 @@ methods
                 % Evaluation
                 offspring = Algo.Evaluation(offspring, Prob, t);
                 % Selection
-                population{t} = Selection_Tournament(population{t}, offspring);
+                population{t} = replacePairwise(population{t}, offspring);
             end
         end
     end
@@ -102,7 +102,7 @@ methods
             G = G0 .* F;
             offspring(i).Dec = CeqDec + (population(i).Dec - CeqDec) .* F + (G ./ lambda * Algo.V) .* (1 - F);
 
-            offspring(i).Dec = BoundaryClip(offspring(i).Dec);
+            offspring(i).Dec = clipNormalizedDecisions(offspring(i).Dec);
         end
     end
 end

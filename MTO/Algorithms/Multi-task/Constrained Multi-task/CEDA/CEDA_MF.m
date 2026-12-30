@@ -107,8 +107,8 @@ methods
             for i = 1:length(population2)
                 fit2(i) = min([population2(i).MFRank]);
             end
-            mating_pool1 = TournamentSelection(2, 2 * Prob.N, fit1);
-            mating_pool2 = TournamentSelection(2, 2 * Prob.N, fit2);
+            mating_pool1 = selectTournamentIndices(2, 2 * Prob.N, fit1);
+            mating_pool2 = selectTournamentIndices(2, 2 * Prob.N, fit2);
             % Generation
             offspring1 = Algo.Generation1(population1(mating_pool1));
             offspring2 = Algo.Generation2(population2(mating_pool2));
@@ -152,9 +152,9 @@ methods
 
             if (population(p1).MFFactor == population(p2).MFFactor)
                 % crossover
-                offspring(i).Dec = GA_Crossover(population(p1).Dec, population(p2).Dec, Algo.MuC);
+                offspring(i).Dec = simulatedBinaryCrossover(population(p1).Dec, population(p2).Dec, Algo.MuC);
                 % mutation
-                offspring(i).Dec = GA_Mutation(offspring(i).Dec, Algo.MuM);
+                offspring(i).Dec = polynomialMutation(offspring(i).Dec, Algo.MuM);
                 % variable swap (uniform X)
                 swap_indicator = (rand(1, length(population(p1).Dec)) >= Algo.Swap);
                 temp = population(p2).Dec(swap_indicator);
@@ -173,9 +173,9 @@ methods
                 Dt = population([population.MFFactor] == MF2);
                 pm1.Dec = CEDA_trans(Ds, Dt, pm1.Dec);
                 % crossover
-                offspring(i).Dec = GA_Crossover(pm1.Dec, population(p2).Dec, Algo.MuC);
+                offspring(i).Dec = simulatedBinaryCrossover(pm1.Dec, population(p2).Dec, Algo.MuC);
                 % mutation
-                offspring(i).Dec = GA_Mutation(offspring(i).Dec, Algo.MuM);
+                offspring(i).Dec = polynomialMutation(offspring(i).Dec, Algo.MuM);
 
                 % imitation
                 p = [p1, p2];
@@ -191,9 +191,9 @@ methods
                 end
                 offspring_temp = population(idx);
                 % crossover
-                offspring(i).Dec = GA_Crossover(population(p(1)).Dec, population(idx).Dec, Algo.MuC);
+                offspring(i).Dec = simulatedBinaryCrossover(population(p(1)).Dec, population(idx).Dec, Algo.MuC);
                 % mutation
-                offspring(i).Dec = GA_Mutation(offspring(i).Dec, Algo.MuM);
+                offspring(i).Dec = polynomialMutation(offspring(i).Dec, Algo.MuM);
                 % variable swap (uniform X)
                 swap_indicator = (rand(1, length(population(p(1)).Dec)) >= Algo.Swap);
                 offspring(i).Dec(swap_indicator) = offspring_temp.Dec(swap_indicator);
@@ -202,7 +202,7 @@ methods
 
             end
 
-            offspring(i).Dec = BoundaryClip(offspring(i).Dec);
+            offspring(i).Dec = clipNormalizedDecisions(offspring(i).Dec);
 
         end
     end
@@ -215,9 +215,9 @@ methods
 
             if (population(p1).MFFactor == population(p2).MFFactor)
                 % crossover
-                offspring(i).Dec = GA_Crossover(population(p1).Dec, population(p2).Dec, Algo.MuC);
+                offspring(i).Dec = simulatedBinaryCrossover(population(p1).Dec, population(p2).Dec, Algo.MuC);
                 % mutation
-                offspring(i).Dec = GA_Mutation(offspring(i).Dec, Algo.MuM);
+                offspring(i).Dec = polynomialMutation(offspring(i).Dec, Algo.MuM);
                 % variable swap (uniform X)
                 swap_indicator = (rand(1, length(population(p1).Dec)) >= Algo.Swap);
                 temp = population(p2).Dec(swap_indicator);
@@ -236,9 +236,9 @@ methods
                 Dt = population([population.MFFactor] == MF2);
                 pm1.Dec = CEDA_trans(Ds, Dt, pm1.Dec);
                 % crossover
-                offspring(i).Dec = GA_Crossover(pm1.Dec, population(p2).Dec, Algo.MuC);
+                offspring(i).Dec = simulatedBinaryCrossover(pm1.Dec, population(p2).Dec, Algo.MuC);
                 % mutation
-                offspring(i).Dec = GA_Mutation(offspring(i).Dec, Algo.MuM);
+                offspring(i).Dec = polynomialMutation(offspring(i).Dec, Algo.MuM);
 
                 % imitation
                 p = [p1, p2];
@@ -254,9 +254,9 @@ methods
                 end
                 offspring_temp = population(idx);
                 % crossover
-                offspring(i).Dec = GA_Crossover(population(p(1)).Dec, population(idx).Dec, Algo.MuC);
+                offspring(i).Dec = simulatedBinaryCrossover(population(p(1)).Dec, population(idx).Dec, Algo.MuC);
                 % mutation
-                offspring(i).Dec = GA_Mutation(offspring(i).Dec, Algo.MuM);
+                offspring(i).Dec = polynomialMutation(offspring(i).Dec, Algo.MuM);
                 % variable swap (uniform X)
                 swap_indicator = (rand(1, length(population(p(1)).Dec)) >= Algo.Swap);
                 offspring(i).Dec(swap_indicator) = offspring_temp.Dec(swap_indicator);
@@ -264,7 +264,7 @@ methods
                 offspring(i).MFFactor = population(p(1)).MFFactor;
             end
 
-            offspring(i).Dec = BoundaryClip(offspring(i).Dec);
+            offspring(i).Dec = clipNormalizedDecisions(offspring(i).Dec);
 
         end
     end

@@ -54,7 +54,7 @@ methods
 
     function run(Algo, Prob)
         % Initialize
-        population = Initialization(Algo, Prob, Individual_MMDE);
+        population = initializePopulations(Algo, Prob, Individual_MMDE);
         for t = 1:Prob.T
             % initialize Parameter
             uF{t} = 0.5;
@@ -97,7 +97,7 @@ methods
 
                 % Selection
                 population_temp = [population{t}, offspring];
-                FrontNo = NDSort(population_temp.Objs, population_temp.CVs, inf);
+                FrontNo = sortNondominated(population_temp.Objs, population_temp.CVs, inf);
 
                 old = FrontNo(1:end / 2);
                 new = FrontNo(end / 2 + 1:end);
@@ -133,7 +133,7 @@ methods
                             end
                             % Compare
                             s = Algo.Evaluation(s, Prob, t);
-                            FrontNo = NDSort([population{t}(idx(i)).Obj; s.Obj], [population{t}(idx(i)).CV; s.CV], inf);
+                            FrontNo = sortNondominated([population{t}(idx(i)).Obj; s.Obj], [population{t}(idx(i)).CV; s.CV], inf);
                             if FrontNo(1) > FrontNo(2) % Better Search
                                 population{t}(idx(i)) = s;
                                 flag = true;
@@ -180,7 +180,7 @@ methods
             offspring(i).Dec = population(i).Dec + ...
                 population(i).F * (population(rbest).Dec - population(i).Dec) + ...
                 population(i).F * (population(x1).Dec - population(x2).Dec);
-            offspring(i).Dec = DE_Crossover(offspring(i).Dec, population(i).Dec, population(i).CR);
+            offspring(i).Dec = binomialCrossover(offspring(i).Dec, population(i).Dec, population(i).CR);
 
             offspring(i).Dec = BoundaryRandomParent(offspring(i).Dec, population(i).Dec);
 
@@ -188,7 +188,7 @@ methods
             offspring(i).Reg = population(i).Reg + ...
                 population(i).F * (population(rbest).Reg - population(i).Reg) + ...
                 population(i).F * (population(x1).Reg - population(x2).Reg);
-            offspring(i).Reg = DE_Crossover(offspring(i).Reg, population(i).Reg, population(i).CR);
+            offspring(i).Reg = binomialCrossover(offspring(i).Reg, population(i).Reg, population(i).CR);
 
             maxReg = 1/10 * Reg_rate;
             offspring(i).Reg(offspring(i).Reg > maxReg) = maxReg;

@@ -16,6 +16,7 @@ arguments
     options.Test {mustBeTextScalar} = 'Wilcoxon Rank-sum'
     options.Base = 1
 end
+session = mto_session('path'); %#ok<NASGU>
 [base, minimize, reps] = mto_table_input(R, options.Base);
 if reps
     S = struct([]);

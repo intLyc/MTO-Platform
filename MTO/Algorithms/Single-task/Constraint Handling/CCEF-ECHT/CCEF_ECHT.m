@@ -71,7 +71,7 @@ methods
 
     function run(Algo, Prob)
         % Initialization
-        population_temp = Initialization(Algo, Prob, Individual_DE44);
+        population_temp = initializePopulations(Algo, Prob, Individual_DE44);
         for ch = 1:Algo.CHNum
             population(:, ch) = population_temp;
         end
@@ -112,6 +112,7 @@ methods
             CHPro{t}(1, :) = 1 / Algo.CHNum * ones(1, Algo.CHNum);
         end
 
+        warnedEmptyLearning = false;
         while Algo.notTerminated(Prob, population(:, 1))
             for t = 1:Prob.T
                 % Select a task to evolve
@@ -159,15 +160,23 @@ methods
                     CO_X{t} = CO_X{t} + Prob.N / (Prob.maxFE / Prob.T);
                     if ~CO_Flag{t}
                         recordLength = length(betterRecord1{t});
-                        betterLength1 = sum(betterRecord1{t} ~= 0);
-                        betterLength2 = sum(betterRecord2{t} ~= 0);
-                        betterLength = min(betterLength1, betterLength2);
-                        CO_Idx{t} = betterLength / recordLength;
-                        Div_Delta{t} = Div_Init{t} - Div_Idx{t};
+                        if recordLength > 0
+                            betterLength1 = sum(betterRecord1{t} ~= 0);
+                            betterLength2 = sum(betterRecord2{t} ~= 0);
+                            betterLength = min(betterLength1, betterLength2);
+                            CO_Idx{t} = betterLength / recordLength;
+                            Div_Delta{t} = Div_Init{t} - Div_Idx{t};
+                        elseif ~warnedEmptyLearning
+                            % Zero correlation and diversity change select the fallback weights.
+                            Algo.reportRunWarning('MToP:EmptyLearningPeriod', ...
+                                ['%s uses fallback weights for tasks without COR learning samples. ' ...
+                                'Increase maxFE or the learning period.'], class(Algo));
+                            warnedEmptyLearning = true;
+                        end
                         CO_Flag{t} = true;
                     end
                 end
-                CO_weights = WeightGenerator(length(population{t, Algo.CO_ch}), [population{t, Algo.CO_ch}.CV], [population{t, Algo.CO_ch}.Obj], CO_X{t}, CO_Idx{t}, Div_Delta{t}, CO_stage);
+                CO_weights = generateConstraintWeights(length(population{t, Algo.CO_ch}), [population{t, Algo.CO_ch}.CV], [population{t, Algo.CO_ch}.Obj], CO_X{t}, CO_Idx{t}, Div_Delta{t}, CO_stage);
 
                 % Parent Reconstruction
                 parent = population{t, ch_k};
@@ -192,10 +201,10 @@ methods
                 [offspring, reward_global] = Algo.Evaluation(offspring, Prob, t);
 
                 % Calculate pop reward
-                [~, reward_pop] = Selection_Tournament(population{t, ch_k}, offspring);
+                [~, reward_pop] = replacePairwise(population{t, ch_k}, offspring);
 
                 % Calculate strategy reward
-                [~, replace_fp] = Selection_Tournament(parent, offspring);
+                [~, replace_fp] = replacePairwise(parent, offspring);
                 is_used = hist([offspring(replace_fp).ST], 1:Algo.STNum);
                 STRecord{t} = STRecord{t} + is_used;
 
@@ -212,11 +221,11 @@ methods
                             case Algo.FP_ch % FP
                                 obj_pair = [Obj(i), Obj(i + end / 2)];
                                 cv_pair = [CV(i), CV(i + end / 2)];
-                                flag = sort_FP(obj_pair, cv_pair);
+                                flag = rankByFeasibility(obj_pair, cv_pair);
                             case Algo.EC_ch % EC
                                 obj_pair = [Obj(i), Obj(i + end / 2)];
                                 cv_pair = [CV(i), CV(i + end / 2)];
-                                flag = sort_EC(obj_pair, cv_pair, Ep);
+                                flag = rankByEpsilon(obj_pair, cv_pair, Ep);
                             case Algo.DE_ch % DeMO
                                 obj_pair = [normal_Obj(i), normal_Obj(i + end / 2)];
                                 cv_pair = [normal_CV(i), normal_CV(i + end / 2)];
@@ -241,8 +250,9 @@ methods
                     % Calculate parameters of COR
                     if ch == Algo.CO_ch && Algo.FE < Algo.CO_LP * Prob.maxFE
                         % archive select
-                        CO_archive{t} = Selection_Tournament(CO_archive{t}, offspring);
-                        [con_obj_betterNum, obj_con_betterNum] = InterCompare([CO_archive{t}.Obj], [CO_archive{t}.CV], [population{t, Algo.CO_ch}.Obj], [population{t, Algo.CO_ch}.CV]);
+                        CO_archive{t} = replacePairwise(CO_archive{t}, offspring);
+                        [con_obj_betterNum, obj_con_betterNum] = compareConstraintLeaders( ...
+                            CO_archive{t}.Objs, CO_archive{t}.CVs, population{t, ch}.Objs, population{t, ch}.CVs);
                         p = reshape([population{t, Algo.CO_ch}.Dec], length(population{t, Algo.CO_ch}(1).Dec), length(population{t, Algo.CO_ch}))';
                         Div_Idx{t} = sum(std(p)) / size(p, 2);
                         betterRecord1{t} = [betterRecord1{t}, con_obj_betterNum];
@@ -273,7 +283,7 @@ methods
                 Ep = 0;
             end
             % get top 100p% individuals
-            rank = sort_EC([population.Obj], [population.CV], Ep);
+            rank = rankByEpsilon([population.Obj], [population.CV], Ep);
             pop_pbest = rank(1:max(round(Algo.P * length(population)), 1));
         end
 
@@ -343,7 +353,7 @@ methods
                     offspring(i).Dec = population(x1).Dec + ...
                         F * (population(pbest).Dec - population(x1).Dec) + ...
                         F * (population(x2).Dec - union(x3).Dec);
-                    offspring(i).Dec = DE_Crossover(offspring(i).Dec, population(i).Dec, CR);
+                    offspring(i).Dec = binomialCrossover(offspring(i).Dec, population(i).Dec, CR);
             end
 
             % CEC20-RWCO

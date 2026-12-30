@@ -19,6 +19,7 @@ arguments
     options.Highlight {mustBeTextScalar, mustBeMember(options.Highlight, ...
         {'None', 'Best', 'Best&Worst'})} = 'Best&Worst'
 end
+session = mto_session('path'); %#ok<NASGU>
 [base, minimize, reps] = mto_table_input(R, options.Base);
 T.RowName = R.RowName(:);
 T.ColumnName = R.ColumnName(:);

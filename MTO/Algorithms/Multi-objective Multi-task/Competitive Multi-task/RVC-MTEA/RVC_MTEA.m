@@ -58,7 +58,7 @@ methods
 
     function run(Algo, Prob)
         % Generate the weight vectors
-        W = UniformPoint(Prob.N, max(Prob.M));
+        W = generateUniformPoints(Prob.N, max(Prob.M));
         N = size(W, 1);
         DT = ceil(N / 10);
 
@@ -69,7 +69,7 @@ methods
 
         % Initialization
         Zall = Inf * ones(1, max(Prob.M));
-        population = Initialization(Algo, Prob, Individual_RVC, N);
+        population = initializePopulations(Algo, Prob, Individual_RVC, N);
         archive = population;
         for t = 1:Prob.T
             % fill the archive to Prob.N
@@ -86,7 +86,7 @@ methods
         while Algo.notTerminated(Prob, archive)
             % Calculate contribution
             allPop = [population{:}];
-            FrontNo = NDSort(allPop.Objs, inf);
+            FrontNo = sortNondominated(allPop.Objs, inf);
             Next = FrontNo <= median(FrontNo);
             for t = 1:Prob.T
                 Contributed(t, :) = Next(N * (t - 1) + 1:N * t);
@@ -130,7 +130,7 @@ methods
                             search_dir = population{k}(j).SD ./ norm(population{k}(j).SD) .* norm(population{t}(i).SD);
                         end
                         offspring.Dec = offspring.Dec + 2 * rand() * search_dir;
-                        offspring.Dec = BoundaryClip(offspring.Dec);
+                        offspring.Dec = clipNormalizedDecisions(offspring.Dec);
                     end
                     offspring = Algo.Evaluation(offspring, Prob, t);
                     % Update the ideal point
@@ -201,7 +201,7 @@ methods
             allArc = [archive{:}];
             counts = cellfun(@length, archive);
             cumCounts = [0, cumsum(counts)];
-            FrontNo = NDSort(allArc.Objs, allArc.CVs, inf);
+            FrontNo = sortNondominated(allArc.Objs, allArc.CVs, inf);
             for t = 1:Prob.T
                 FrontNo_t = FrontNo(cumCounts(t) + (1:counts(t)));
                 next = FrontNo_t == 1;
@@ -220,9 +220,9 @@ methods
 
     function offspring = Generation(Algo, population)
         offspring = population(1);
-        offspring.Dec = GA_Crossover(population(1).Dec, population(2).Dec, Algo.MuC);
-        offspring.Dec = GA_Mutation(offspring.Dec, Algo.MuM);
-        offspring.Dec = BoundaryClip(offspring.Dec);
+        offspring.Dec = simulatedBinaryCrossover(population(1).Dec, population(2).Dec, Algo.MuC);
+        offspring.Dec = polynomialMutation(offspring.Dec, Algo.MuM);
+        offspring.Dec = clipNormalizedDecisions(offspring.Dec);
     end
 
     function Del = Truncation(Algo, PopObj, K)

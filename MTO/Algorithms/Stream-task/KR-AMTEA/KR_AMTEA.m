@@ -64,9 +64,8 @@ methods (Access = protected)
         Algo.Shared.AAM = (Algo.Lb + Algo.Ub) / 2 * (ones(Prob.T) - eye(Prob.T));
         Algo.Shared.HM = Algo.pTransfer * ones(Prob.T);
         Algo.Shared.Archive = repmat({Individual_DE.empty(1, 0)}, 1, Prob.T);
-        op = KR_MTEA(); % Same GA/DE variation operators, without evaluation.
-        op.mu = Algo.mu; op.mum = Algo.mum;
-        Algo.Shared.Variation = op;
+        % Freeze variation settings at the same point as the other stream parameters.
+        Algo.Shared.Variation = struct('mu', Algo.mu, 'mum', Algo.mum);
         Algo.Shared.PastTransfers = zeros(Prob.T);
         Algo.Shared.PresentTransfers = zeros(Prob.T);
     end
@@ -98,9 +97,11 @@ methods (Access = protected)
             end
             operators = Algo.Shared.Operators;
             if strcmp(operators{mod(t - 1, numel(operators)) + 1}, 'DE')
-                offspring = Algo.Shared.Variation.Generation_DE(temp);
+                offspring = generateDEOffspring(temp);
             else
-                offspring = Algo.Shared.Variation.Generation_GA(temp);
+                settings = Algo.Shared.Variation;
+                order = randperm(length(temp));
+                offspring = generateGAOffspring(temp, settings.mu, settings.mum, order);
             end
             s.Batch = offspring(1:Prob.N); s.Offset = 0;
             s.Source = source; s.Option = option; s.Transfer = nTransfer;

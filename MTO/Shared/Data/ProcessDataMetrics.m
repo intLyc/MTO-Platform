@@ -1,29 +1,35 @@
 function output = ProcessDataMetrics(inputs, output, operation, argument, index)
-% Retain compatible absolute caches and discard metrics that need a new comparison.
+% Slice absolute measurements by their stored axes. A missing problem
+% implementation or reference must not erase historical observations.
+% Reference eligibility is checked separately for scoring and cache reuse.
 if nargin < 5, index = []; end
 if isfield(output, 'Metrics'), output = rmfield(output, 'Metrics'); end
 if isfield(output,'Meta') && isstruct(output.Meta) && isscalar(output.Meta) && ...
         isfield(output.Meta,'MetricCache') && isfield(output.Meta,'SchemaVersion') && isequal(output.Meta.SchemaVersion,2)
     output.Meta = rmfield(output.Meta,'MetricCache');
 end
-if ~all(cellfun(@(data) isfield(data, 'Metrics') && ~isempty(data.Metrics) && ...
-        isstruct(data.Metrics) && all(isfield(data.Metrics, {'Name','Result'})), inputs))
-    return;
+if isfield(output,'Meta') && isstruct(output.Meta) && isscalar(output.Meta) && isfield(output.Meta,'PartialMetrics')
+    output.Meta = rmfield(output.Meta,'PartialMetrics');
 end
-names = {inputs{1}.Metrics.Name};
+available = cellfun(@metricNames,inputs,'UniformOutput',false);
+names = available{1};
 for i = 2:numel(inputs)
-    names = intersect(names, {inputs{i}.Metrics.Name}, 'stable');
+    names = intersect(names, available{i}, 'stable');
 end
+partialPlots = false(size(names));
+refreshed = false(size(names));
 for i = 1:numel(names)
+    % An old sensor score and its replacement are different measurements,
+    % even if an older cache did not include the reference coordinates.
+    if strcmp(names{i},'HV_RefPoint') && hasMixedSensorHV(output)
+        continue;
+    end
     entries = cell(size(inputs));
     for j = 1:numel(inputs)
         entries{j} = inputs{j}.Metrics(strcmp({inputs{j}.Metrics.Name}, names{i}));
     end
     try
-        if ~all(cellfun(@isAbsolute, entries)), continue; end
-        stamps = cellfun(@(d) MetricProvenance(d,names{i}),inputs,'UniformOutput',false);
-        stamp = stamps{1};
-        if ~all(cellfun(@(s) isequaln(s,stamp),stamps)), continue; end
+        if ~all(cellfun(@isRecordedMeasurement, entries)), continue; end
         results = cellfun(@(entry) entry.Result, entries, 'UniformOutput', false);
         for j = 1:numel(inputs), checkLayout(results{j}, inputs{j}); end
         % Rounding raw objectives/violations can change feasibility and nonlinear metrics.
@@ -42,36 +48,69 @@ for i = 1:numel(names)
             result = feval(names{i}, output);
             checkLayout(result, output);
         else
+            stamp = transformedStamp(inputs,output,names{i},operation,argument);
             switch operation
                 case 'split'
                     result = splitMetric(results{1}, inputs{1}, argument, index);
+                    result = resizeMetricHistory(result,output,Inf);
                 case 'merge'
-                    results = cellfun(@(result) reduceMetric(result, index), results, 'UniformOutput', false);
-                    result = mergeMetrics(results, argument, names{i});
+                    results = cellfun(@(r,d) resizeMetricHistory(r,d,index),results,inputs,'UniformOutput',false);
+                    [result, partialPlots(i)] = mergeMetrics(results, argument, names{i});
                 case 'reduce'
-                    result = reduceMetric(results{1}, argument);
+                    result = resizeMetricHistory(results{1},inputs{1},argument);
             end
             checkLayout(result, output);
         end
         entry = entries{1};
         entry.Result = result;
-        if ~isAbsolute(entry), continue; end
-        if ~isfield(output, 'Metrics'), output.Metrics = entry;
-        else, output.Metrics(end+1) = entry; end
-        if ~isempty(stamp), output.Meta.MetricCache.(names{i}) = stamp; end
+        if ~isRecordedMeasurement(entry), continue; end
+        output = storeMetric(output,entry,stamp);
+        refreshed(i) = recalculate;
     catch
-        % An incompatible cache is optional; raw results remain available for recalculation.
+        % An incompatible cache cannot represent the entire output.
     end
+end
+if ~strcmp(operation,'precision')
+    output = carryPartialMetrics(inputs,available,output,operation,argument,index, ...
+        names(partialPlots),names(refreshed));
 end
 end
 
-function valid = isAbsolute(entry)
-% Old files may contain incorrect flags for these built-in relative metrics.
-relative = {'Obj_NBR', 'Obj_UV', 'Obj_MTS', 'IGD_MTS', 'IGDp_MTS'};
-valid = isscalar(entry) && ~ismember(entry.Name, relative);
-if valid
-    view = LegacyMetricResult(entry.Result, entry.Name);
-    valid = isfield(view, 'IsRelative') && isequal(view.IsRelative, false);
+function names = metricNames(data)
+names = {};
+if isfield(data,'Metrics') && isstruct(data.Metrics) && all(isfield(data.Metrics,{'Name','Result'}))
+    names = {data.Metrics.Name};
+end
+end
+
+function stamp = transformedStamp(inputs,output,name,operation,axis)
+% Distinct histories may still have compatible scores. Keep a common stamp
+% only when it describes every part. Never assign today's implementation
+% or RNG to a calculation performed elsewhere.
+stamps = cellfun(@(d) MetricProvenance(d,name),inputs,'UniformOutput',false);
+stamp = stamps{1};
+if isempty(stamp), return; end
+if axis == 1 && ismember(operation,{'split','merge'}) && ismember(name,{'HV_RefPoint','IGD_AV'})
+    % Problem selection can change row numbers and the digest. Only re-key
+    % after each original digest has been checked against its own task order.
+    for j = 1:numel(inputs)
+        s = stamps{j};
+        if ~isstruct(s) || ~isfield(s,'Reference') || ~startsWith(s.Reference,'SHA256 ')
+            stamp = [];
+            return;
+        end
+        if ~strcmp(s.Reference,ReferenceIdentity(ResolveMTOReference(inputs{j}),name))
+            % Retain the old digest so a stale score cannot become a hit.
+            stamp = s;
+            return;
+        end
+        stamps{j}.Reference = '';
+    end
+    stamp = stamps{1};
+    if ~all(cellfun(@(s) isequaln(s,stamp),stamps)), stamp = []; return; end
+    stamp.Reference = ReferenceIdentity(ResolveMTOReference(output),name);
+elseif ~all(cellfun(@(s) isequaln(s,stamp),stamps))
+    stamp = [];
 end
 end
 
@@ -99,12 +138,7 @@ function result = splitMetric(result, data, dimension, index)
 indices = {':', ':', ':'};
 indices{dimension} = index;
 if dimension == 1
-    % Metrics use either one row per problem or one row per task.
-    if numel(result.RowName) ~= numel(data.Problems)
-        edges = [0,cumsum([data.Problems.T])];
-        rows = arrayfun(@(p)edges(p)+1:edges(p+1),index,'UniformOutput',false);
-        indices{1} = [rows{:}];
-    end
+    indices{1} = metricProblemRows(data.Problems,numel(result.RowName),index);
     result.RowName = result.RowName(indices{1});
 elseif dimension == 2
     result.ColumnName = result.ColumnName(index);
@@ -122,25 +156,28 @@ if isfield(result, 'ParetoData')
 end
 end
 
-function result = reduceMetric(result, count)
-% Preserve the recorded FE coordinates and the final table/front values.
-if isfield(result, 'ConvergeData')
-    result.ConvergeData.X = SampleDataHistory(result.ConvergeData.X, 4, count);
-    result.ConvergeData.Y = SampleDataHistory(result.ConvergeData.Y, 4, count);
-end
-end
-
-function result = mergeMetrics(results, dimension, name)
+function [result, mixedPlots] = mergeMetrics(results, dimension, name)
 result = results{1};
-% Compare compatibility views while retaining the first cache's field layout.
-fields = sort(fieldnames(LegacyMetricResult(result, name)));
+% Optional plots may differ across releases. Keep the shared table even
+% when one release did not record curves or final fronts.
+hasCurve = cellfun(@(r) isfield(r,'ConvergeData'),results);
+hasFront = cellfun(@(r) isfield(r,'ParetoData'),results);
+curves = all(hasCurve);
+fronts = all(hasFront);
+mixedPlots = (any(hasCurve) && ~curves) || (any(hasFront) && ~fronts);
 for i = 2:numel(results)
     next = results{i};
-    assert(isequal(fields, sort(fieldnames(LegacyMetricResult(next, name)))) && strcmp(result.Metric, next.Metric));
-    if dimension ~= 1, assert(isequal(result.RowName(:), next.RowName(:))); end
-    if dimension ~= 2, assert(isequal(result.ColumnName(:), next.ColumnName(:))); end
-    if dimension ~= 1 && isfield(result, 'ParetoData')
-        assert(isequaln(result.ParetoData.Optimum(:), next.ParetoData.Optimum(:)));
+    assert(strcmp(result.Metric,next.Metric));
+    % The merge planner has already selected and reordered matching axes.
+    % Display labels can differ between releases.
+    if dimension ~= 1 && fronts
+        a = result.ParetoData.Optimum(:);
+        b = next.ParetoData.Optimum(:);
+        if strcmp(name,'HV_RefPoint')
+            a = cellfun(@(x) max(x,[],1),a,'UniformOutput',false);
+            b = cellfun(@(x) max(x,[],1),b,'UniformOutput',false);
+        end
+        assert(isequaln(a,b));
     end
 end
 result.TableData = combine(results, dimension, @(r) r.TableData);
@@ -149,19 +186,240 @@ if dimension == 1
 elseif dimension == 2
     result.ColumnName = combine(results, 2, @(r) r.ColumnName(:).');
 end
-if isfield(result, 'ConvergeData')
+if curves
+    % For variable-length histories use the same final-value extension
+    % as StoreMetricHistory. The original FE coordinates stay unchanged.
+    width = max(cellfun(@(r) size(r.ConvergeData.X,4),results));
+    for i = 1:numel(results)
+        n = size(results{i}.ConvergeData.X,4);
+        if n >= width, continue; end
+        ids = [1:n,repmat(n,1,width-n)];
+        results{i}.ConvergeData.X = results{i}.ConvergeData.X(:,:,:,ids);
+        results{i}.ConvergeData.Y = results{i}.ConvergeData.Y(:,:,:,ids);
+    end
     result.ConvergeData.X = combine(results, dimension, @(r) r.ConvergeData.X);
     result.ConvergeData.Y = combine(results, dimension, @(r) r.ConvergeData.Y);
+elseif isfield(result,'ConvergeData')
+    result = rmfield(result,'ConvergeData');
 end
-if isfield(result, 'ParetoData')
+if fronts
     result.ParetoData.Obj = combine(results, dimension, @(r) r.ParetoData.Obj);
     if dimension == 1
         result.ParetoData.Optimum = combine(results, 2, @(r) r.ParetoData.Optimum(:).');
     end
+elseif isfield(result,'ParetoData')
+    result = rmfield(result,'ParetoData');
 end
 end
 
 function value = combine(results, dimension, extract)
 parts = cellfun(extract, results, 'UniformOutput', false);
 value = cat(dimension, parts{:});
+end
+
+function output = storeMetric(output,entry,stamp)
+if ~isfield(output,'Metrics')
+    output.Metrics = entry;
+else
+    output.Metrics(end+1).Name = entry.Name;
+    output.Metrics(end).Result = entry.Result;
+end
+if ~isempty(stamp) && isfield(output,'Meta') && isstruct(output.Meta) && isscalar(output.Meta)
+    output.Meta.MetricCache.(entry.Name) = stamp;
+end
+end
+
+function output = carryPartialMetrics(inputs,available,output,operation,axis,index,partialPlots,refreshed)
+% A complete table can still lack plots for some runs. Keep disjoint
+% source blocks for these metrics just as for a partially measured table.
+complete = metricNames(output);
+whole = {1:numel(output.Problems),1:numel(output.Algorithms),1:output.Reps};
+[pending,partial] = cellfun(@readPartialMetrics,inputs,'UniformOutput',false);
+if strcmp(operation,'merge')
+    shared = setdiff(complete,[partialPlots,partial{:}]);
+end
+offset = 0;
+for j = 1:numel(inputs)
+    data = inputs{j};
+    if strcmp(operation,'merge')
+        % An earlier mixed merge already carries its full partition.
+        % Never append an overlapping copy of its shared table.
+        missing = setdiff(available{j},[shared,partial{j},refreshed],'stable');
+        extra = cell(1,numel(missing));
+        for m = 1:numel(missing)
+            name = missing{m};
+            entry = data.Metrics(strcmp(available{j},name));
+            if ~isRecordedMeasurement(entry), continue; end
+            block.Entry = entry;
+            block.Index = {1:numel(data.Problems),1:numel(data.Algorithms),1:data.Reps};
+            block.Stamp = MetricProvenance(data,name);
+            extra{m} = block;
+        end
+        blocks = [pending{j},extra(~cellfun(@isempty,extra))];
+    else
+        blocks = pending{j};
+    end
+    for k = 1:numel(blocks)
+        b = blocks{k};
+        blocks{k} = [];
+        if ismember(b.Entry.Name,refreshed), continue; end
+        try
+            result = b.Entry.Result;
+            switch operation
+                case 'merge'
+                    result = resizeMetricHistory(result,data,index,b.Index);
+                    b.Index{axis} = b.Index{axis}+offset;
+                case 'split'
+                    [found,local] = ismember(index,b.Index{axis});
+                    if ~any(found), continue; end
+                    selected.Problems = data.Problems(b.Index{1});
+                    if axis == 1
+                        b.Stamp = sliceStamp(data,b,local(found));
+                    end
+                    b.Index{axis} = reshape(find(found),1,[]);
+                    if axis == 3 && strcmp(b.Entry.Name,'FR')
+                        result = blockFeasibility(output,b.Index);
+                        b.Stamp = [];
+                    else
+                        result = splitMetric(result,selected,axis,local(found));
+                        result = resizeMetricHistory(result,output,Inf,b.Index);
+                    end
+                case 'reduce'
+                    result = resizeMetricHistory(result,data,axis,b.Index);
+            end
+            b.Entry.Result = result;
+            blocks{k} = b;
+        catch
+            % A malformed optional block must not prevent raw data processing.
+        end
+    end
+    pending{j} = blocks(~cellfun(@isempty,blocks));
+    if strcmp(operation,'merge'), offset = offset+size(data.Results,axis); end
+end
+pending = [pending{:}];
+if isempty(pending), return; end
+if isfield(output,'Meta') && ~(isstruct(output.Meta) && isscalar(output.Meta))
+    output.Meta = struct('Original',{output.Meta});
+end
+if ~strcmp(operation,'reduce')
+    pending = joinBlocks(pending,output,false);
+end
+% Joining across plot formats is safe for display but cannot replace the
+% source blocks. A split can expose a new shared table, curve or front.
+views = pending;
+if strcmp(operation,'split') && numel(pending) > 1
+    views = joinBlocks(pending,output,true);
+end
+for k = 1:numel(views)
+    b = views{k};
+    if ~isequal(b.Index,whole), continue; end
+    try
+        checkLayout(b.Entry.Result,output);
+        active = find(strcmp(b.Entry.Name,metricNames(output)),1);
+        if isempty(active)
+            output = storeMetric(output,b.Entry,b.Stamp);
+        else
+            % A split may restore one or both plots. Do not replace an
+            % active table or attach old plots to a different measurement.
+            result = output.Metrics(active).Result;
+            if ~strcmp(result.Metric,b.Entry.Result.Metric) || ...
+                    ~isequaln(result.TableData,b.Entry.Result.TableData), continue; end
+            for field = {'ConvergeData','ParetoData'}
+                key = field{1};
+                if ~isfield(result,key) && isfield(b.Entry.Result,key)
+                    output.Metrics(active).Result.(key) = b.Entry.Result.(key);
+                end
+            end
+            % The shared stamp may be absent or describe a stale sibling.
+            % Restore only the selected source's own provenance. A joint
+            % display view keeps the stamp derived for the whole table.
+            if ~isempty(b.Stamp) && any(cellfun(@(p) strcmp(p.Entry.Name,b.Entry.Name) && ...
+                    isequal(p.Index,whole),pending))
+                output.Meta.MetricCache.(b.Entry.Name) = b.Stamp;
+            end
+        end
+    catch
+        % Retain the original block if it cannot describe the full table.
+    end
+end
+active = metricNames(output);
+promoted = cellfun(@(b) isequal(b.Index,whole) && ismember(b.Entry.Name,active),pending);
+pending = pending(~promoted);
+if ~isempty(pending), output.Meta.PartialMetrics = pending; end
+end
+
+function stamp = sliceStamp(data,block,indices)
+% One block can cover just a subset of the problems in the archive.
+stamp = block.Stamp;
+name = block.Entry.Name;
+if ~ismember(name,{'HV_RefPoint','IGD_AV'}) || ~isstruct(stamp) || ...
+        ~isscalar(stamp) || ~isfield(stamp,'Reference') || ~startsWith(stamp.Reference,'SHA256 ')
+    return;
+end
+refs = selectProblemReferences(ResolveMTOReference(data),block.Index{1});
+if strcmp(stamp.Reference,ReferenceIdentity(refs,name))
+    stamp.Reference = ReferenceIdentity(selectProblemReferences(refs,indices),name);
+end
+end
+
+function blocks = joinBlocks(blocks,data,forDisplay)
+% A split on another axis may fragment one measured range. Only join
+% disjoint ranges that have exactly the same coordinates on the other axes.
+plots = {'ConvergeData','ParetoData'};
+i = 1;
+while i < numel(blocks)
+    a = blocks{i};
+    merged = false;
+    for j = i+1:numel(blocks)
+        b = blocks{j};
+        if ~strcmp(a.Entry.Name,b.Entry.Name), continue; end
+        dim = find(~cellfun(@isequal,a.Index,b.Index));
+        if ~isscalar(dim), continue; end
+        first = a;
+        second = b;
+        if first.Index{dim}(1) > second.Index{dim}(1)
+            first = b;
+            second = a;
+        end
+        if first.Index{dim}(end) >= second.Index{dim}(1), continue; end
+        % Compact neighbouring blocks without spanning an intervening
+        % source or discarding a plot needed by a later selection.
+        if ~forDisplay && (first.Index{dim}(end)+1 ~= second.Index{dim}(1) || ...
+                ~isequal(isfield(first.Entry.Result,plots),isfield(second.Entry.Result,plots)))
+            continue;
+        end
+        first.Index{dim} = [first.Index{dim},second.Index{dim}];
+        if strcmp(first.Entry.Name,'HV_RefPoint') && hasMixedSensorHV(data)
+            old = data.Meta.LegacySensorHV(first.Index{:});
+            if any(any(old,[2 3]) & ~all(old,[2 3])), continue; end
+        end
+        try
+            if dim == 3 && strcmp(first.Entry.Name,'FR')
+                first.Entry.Result = blockFeasibility(data,first.Index);
+                first.Stamp = [];
+            else
+                first.Entry.Result = mergeMetrics({first.Entry.Result,second.Entry.Result},dim,first.Entry.Name);
+                if ~isequaln(first.Stamp,second.Stamp), first.Stamp = []; end
+            end
+        catch
+            % Conflicting reference points cannot share a table.
+            continue;
+        end
+        blocks{i} = first;
+        blocks(j) = [];
+        merged = true;
+        break;
+    end
+    if ~merged, i = i+1; end
+end
+end
+
+function result = blockFeasibility(data,ids)
+% Feasible rate summarizes repetitions. Slicing its one-column summary
+% would give the old rate to every run.
+subset.Problems = data.Problems(ids{1});
+subset.Algorithms = data.Algorithms(ids{2});
+subset.Reps = numel(ids{3});
+subset.Results = data.Results(ids{:});
+result = FR(subset);
 end

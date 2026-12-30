@@ -39,108 +39,11 @@ methods
     end
 
     function run(Algo, Prob)
-        % Initialization
-        CMA = Algo.InitCMA(Prob, Prob.N);
-        Reward = ones(1, Prob.T) ./ Prob.T;
-
-        % Main Loop
-        while Algo.notTerminated(Prob, CMA.sample)
-            % Self Evolution
-            for t = 1:Prob.T
-                if CMA.StopFlag(t), continue; end % Skip the task that has stopped
-                CMA.PreviousPara{t} = Algo.SavePara(CMA, t);
-                CMA = Algo.SamplingAndTransfer(Prob, CMA, t);
-                CMA = Algo.ParameterUpdate(Prob, CMA, t);
-            end
-
-            % Reward Calculation
-            if rand() < 1 - Algo.FE / Prob.maxFE
-                Reward = Algo.ComputeRewardFit(Prob, CMA);
-            else
-                Reward = Algo.ComputeRewardDiv(Prob, CMA);
-            end
-
-            % Reward-weighted Knowledge Aggregation on Mean and Variance
-            for j = 1:max(Prob.D)
-                idx = ~CMA.StopFlag & ~isnan(CMA.std_ratio(:, j))' & ~isnan(CMA.mdec_matrix(:, j))';
-                if isempty(find(idx, 1))
-                    CMA.agg_std_ratio(j) = NaN;
-                    CMA.agg_mdec(j) = NaN;
-                else
-                    CMA.agg_std_ratio(j) = sum(Reward(idx) ./ sum(Reward(idx)) .* CMA.std_ratio(idx, j)');
-                    CMA.agg_mdec(j) = sum(Reward(idx) ./ sum(Reward(idx)) .* CMA.mdec_matrix(idx, j)');
-                end
-            end
-            idx = ~CMA.StopFlag;
-            CMA.agg_sigma_ratio = sum(Reward(idx) ./ sum(Reward(idx)) .* CMA.sigma_ratio(idx)');
-
-            % Reward-weighted Evaluation
-            for x = 1:Prob.T
-                t = RouletteSelection(Reward);
-                if CMA.StopFlag(t), continue; end
-                CMA.PreviousPara{t} = Algo.SavePara(CMA, t);
-                CMA = Algo.SamplingAndTransfer(Prob, CMA, t);
-                CMA = Algo.ParameterUpdate(Prob, CMA, t);
-            end
-
-            % Check Stopping Criteria
-            CMA = Algo.CheckStop(Prob, CMA);
-        end
+        runMESRET(Algo, Prob);
     end
 
     function RewardFit = ComputeRewardFit(Algo, Prob, CMA)
-        % RewardFit: Reward for objective improvement
-        % Strategy: Min-Max Normalization -> Softmax
-        improveFit = zeros(1, Prob.T);
-        for t = 1:Prob.T
-            if CMA.StopFlag(t)
-                improveFit(t) = 0;
-                continue;
-            end
-
-            if CMA.gBest{t}.CV <= 0
-                old_best = CMA.PreviousPara{t}.fitness(2);
-                init_best = CMA.obj_init{t};
-                new_best = CMA.gBest{t}.Obj;
-            else
-                old_best = CMA.PreviousPara{t}.fitness(1);
-                init_best = CMA.cv_init{t};
-                new_best = CMA.gBest{t}.CV;
-            end
-
-            % Calculate improvement
-            improveFit(t) = max(0, old_best - new_best) / (abs(init_best - old_best) +1e-12);
-        end
-
-        % Normalization
-        idx = ~CMA.StopFlag;
-        if sum(idx) == 0
-            RewardFit = ones(1, Prob.T) / Prob.T;
-            return;
-        end
-
-        vals = improveFit(idx);
-        min_v = min(vals);
-        max_v = max(vals);
-        range = max_v - min_v;
-
-        noise_threshold = 1e-9;
-        if range < noise_threshold
-            norm_vals = zeros(size(vals));
-        else
-            norm_vals = (vals - min_v) / range;
-        end
-
-        % Softmax transformation
-        exps = exp(norm_vals);
-        probs = exps / sum(exps);
-
-        RewardFit = zeros(1, Prob.T);
-        RewardFit(idx) = probs;
-
-        if any(isnan(RewardFit))
-            RewardFit = ones(1, Prob.T) / Prob.T;
-        end
+        RewardFit = computeMESFitnessReward(Prob.T, CMA);
     end
 
     function RewardDiv = ComputeRewardDiv(Algo, Prob, CMA)
@@ -259,24 +162,7 @@ methods
             CMA.cv_max{t} = 0;
         end
 
-        % Initialize knowledge extraction parameters
-        CMA.sigma_ratio = ones(Prob.T, 1);
-        CMA.std_ratio = nan(Prob.T, max(Prob.D));
-        CMA.mdec_matrix = nan(Prob.T, max(Prob.D));
-        CMA.StopFlag = false(1, Prob.T);
-
-        % Initial sampling
-        for t = 1:Prob.T
-            CMA.gBest{t} = [];
-            CMA = Algo.SamplingAndTransfer(Prob, CMA, t);
-            CMA = Algo.ParameterUpdate(Prob, CMA, t);
-            temp_cv = CMA.sample{t}.CVs;
-            [~, idx] = sort(temp_cv);
-            CMA.cv_max{t} = temp_cv(idx(round(0.2 * length(temp_cv))));
-            CMA.gBest{t} = Algo.Best{t};
-            CMA.obj_init{t} = CMA.gBest{t}.Obj;
-            CMA.cv_init{t} = CMA.gBest{t}.CV;
-        end
+        CMA = initializeMESPopulation(Algo, Prob, CMA);
     end
 
     function CMA = ParameterUpdate(Algo, Prob, CMA, t)
@@ -333,45 +219,7 @@ methods
     end
 
     function [sample, rank] = EvaluationAndSort(Algo, sample, Prob, t, cv_max)
-        % Evaluation
-        sample = Algo.Evaluation(sample, Prob, t);
-
-        % Epsilon constraint handling for constrained problems
-        CVs = sample.CVs;
-        if Algo.FE < 0.3 * Prob.maxFE && cv_max > 0
-            Ep = cv_max * ((1 - Algo.FE / (0.3 * Prob.maxFE))^8);
-            CVs(CVs < Ep) = 0;
-        end
-
-        if Prob.Bounded
-            if any(CVs > 0)
-                % Penalty on CV
-                currentCVs = CVs;
-                cvScale = max(currentCVs);
-                if cvScale < 1, cvScale = 1; end
-                penalty = zeros(length(sample), 1);
-                for i = 1:length(sample)
-                    violation = BoundaryViolation(sample(i).Dec);
-                    penalty(i) = violation * cvScale;
-                end
-                % get rank based on constraint violation
-                [~, rank] = sortrows([CVs + penalty, sample.Objs], [1, 2]);
-            else
-                % Penalty method
-                currentObjs = sample.Objs;
-                objScale = max(abs(currentObjs));
-                if objScale < 1, objScale = 1; end
-                penalty = zeros(length(sample), 1);
-                for i = 1:length(sample)
-                    violation = BoundaryViolation(sample(i).Dec);
-                    penalty(i) = violation * objScale;
-                end
-                % get rank based on constraint and objective
-                [~, rank] = sortrows([CVs, sample.Objs + penalty], [1, 2]);
-            end
-        else
-            [~, rank] = sortrows([CVs, sample.Objs], [1, 2]);
-        end
+        [sample, rank] = evaluateAndRankMESSamples(Algo, sample, Prob, t, cv_max);
     end
 end
 end

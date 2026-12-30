@@ -1,4 +1,4 @@
-function [result, data, cached, stamps] = mto_compute_metrics(data, names, options)
+function [result, data, cached, stamps] = mto_compute_metrics(data, names, options, refs)
 % The public entry point or report has already validated the dataset.
 scalar = (ischar(names) && isrow(names)) || (isstring(names) && isscalar(names));
 if ischar(names) || isstring(names), names = cellstr(names); end
@@ -7,12 +7,38 @@ if isempty(names) || ~iscellstr(names)
 end
 catalog = mto_list('Metrics');
 work = data;
+if ~isempty(options.Reference)
+    % The archive cache is keyed only by metric name. Work in a private
+    % cache, including the bases used by averages and multitask scores.
+    options.UseCache = false;
+end
+if ~options.UseCache && isfield(work,'Meta') && isstruct(work.Meta) && isfield(work.Meta,'PartialMetrics')
+    work.Meta = rmfield(work.Meta,'PartialMetrics');
+end
 if (~options.UseCache || options.ForceRecompute) && isfield(work, 'Metrics')
     work = rmfield(work, 'Metrics');
     if isfield(work,'Meta') && isstruct(work.Meta) && isscalar(work.Meta) && ...
             isfield(work.Meta,'SchemaVersion') && isequal(work.Meta.SchemaVersion,2) && isfield(work.Meta,'MetricCache')
         work.Meta = rmfield(work.Meta,'MetricCache');
     end
+end
+if nargin < 4
+    refs = [];
+    if ~isempty(options.Reference), refs = ResolveMTOReference(data,options.Reference); end
+end
+% Reject the whole request before any score or Monte Carlo draw is made.
+for k = 1:numel(names)
+    if strcmpi(names{k},'Reps'), continue; end
+    names{k} = mto_metric_name(catalog,names{k},work);
+    if ~isempty(ReferenceRequirement(names{k}))
+        if isempty(refs), refs = ResolveMTOReference(data); end
+        CheckMetricReference(names{k},refs);
+    end
+end
+if options.ForceRecompute, work = takePartialMetrics(work,names); end
+if options.Verbose && any(strcmp(names,'HV_RefPoint'))
+    info = ReferenceSummary(refs,data);
+    for i = 1:numel(info.Warnings), fprintf('%s\n',info.Warnings{i}); end
 end
 result = cell(size(names));
 cached = false(size(names));
@@ -40,8 +66,8 @@ for i = order
         value = CreateMetricResult(data, 'Min', false, false);
         value.TableData = repmat(data.Reps, numel(data.Problems), numel(data.Algorithms));
     else
-        name = mto_metric_name(catalog, names{i}, work);
-        [value, work, cached(i)] = ResolveExperimentMetric(work, name, options.Parallel);
+        name = names{i};
+        [value, work, cached(i)] = ResolveExperimentMetric(work,name,options.Parallel,refs);
         if nargout > 3, stamps{i} = MetricProvenance(work,name); end
         if isempty(value.TableData)
             error('MToP:IncompatibleMetric', 'Metric %s has no values for this dataset.', name);
@@ -70,6 +96,7 @@ if ~options.ForceRecompute || ~isfield(data, 'Metrics') || isempty(data.Metrics)
 end
 % Refreshing a base invalidates only its unrefreshed derived entries.
 fresh = {work.Metrics.Name};
+data = takePartialMetrics(data,fresh);
 drop = false(size(data.Metrics));
 for j = 1:numel(data.Metrics)
     name = data.Metrics(j).Name;

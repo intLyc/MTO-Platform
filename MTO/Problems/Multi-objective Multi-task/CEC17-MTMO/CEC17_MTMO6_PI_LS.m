@@ -50,10 +50,10 @@ methods
 
     function optimum = getOptimum(Prob)
         N = 10000; M = 2;
-        optimum{1} = UniformPoint(N, M);
+        optimum{1} = generateUniformPoints(N, M);
         optimum{1} = optimum{1} ./ repmat(sqrt(sum(optimum{1}.^2, 2)), 1, M);
 
-        optimum{2} = UniformPoint(N, M);
+        optimum{2} = generateUniformPoints(N, M);
         optimum{2} = optimum{2} ./ repmat(sqrt(sum(optimum{2}.^2, 2)), 1, M);
     end
 end

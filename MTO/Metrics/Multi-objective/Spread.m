@@ -12,7 +12,7 @@ function result = Spread(MTOData, varargin)
 %--------------------------------------------------------------------------
 
 result = CreateMetricResult(MTOData, 'Min', true, true);
-result = ComputeParetoMetric(MTOData, result, false, @prepare, varargin{:});
+result = ComputeParetoMetric(MTOData, result, false, @prepare, mfilename, varargin{:});
 end
 
 function evaluate = prepare(data, problem, tasks, ~)

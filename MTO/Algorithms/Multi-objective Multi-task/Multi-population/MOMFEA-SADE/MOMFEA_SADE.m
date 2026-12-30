@@ -53,7 +53,7 @@ methods
 
     function run(Algo, Prob)
         % Initialize
-        population = Initialization(Algo, Prob, Individual_MOSADE);
+        population = initializePopulations(Algo, Prob, Individual_MOSADE);
         STNum = 3;
         R_Used = []; R_Succ = [];
 
@@ -116,10 +116,10 @@ methods
                 switch DE_Pool(i)
                     case 1 % DE/best/1/bin
                         offspring(i).Dec = population{t}(Best{t}(randi(length(Best{t})))).Dec + Algo.F1 * (x1_Dec - x2_Dec);
-                        offspring(i).Dec = DE_Crossover(offspring(i).Dec, population{t}(i).Dec, CR);
+                        offspring(i).Dec = binomialCrossover(offspring(i).Dec, population{t}(i).Dec, CR);
                     case 2 % DE/rand/1/bin
                         offspring(i).Dec = x1_Dec + Algo.F1 * (x2_Dec - x3_Dec);
-                        offspring(i).Dec = DE_Crossover(offspring(i).Dec, population{t}(i).Dec, CR);
+                        offspring(i).Dec = binomialCrossover(offspring(i).Dec, population{t}(i).Dec, CR);
                     case 3 % DE/current-to-rand/1
                         offspring(i).Dec = population{t}(i).Dec + Algo.F2 * (x1_Dec - population{t}(i).Dec) + Algo.F1 * (x2_Dec - x3_Dec);
                 end
@@ -127,16 +127,16 @@ methods
                 switch DE_Pool(i)
                     case 1 % DE/best/1/bin
                         offspring(i).Dec = population{t}(Best{t}(randi(length(Best{t})))).Dec + Algo.F1 * (population{t}(x1).Dec - population{t}(x2).Dec);
-                        offspring(i).Dec = DE_Crossover(offspring(i).Dec, population{t}(i).Dec, CR);
+                        offspring(i).Dec = binomialCrossover(offspring(i).Dec, population{t}(i).Dec, CR);
                     case 2 % DE/rand/1/bin
                         offspring(i).Dec = population{t}(x1).Dec + Algo.F1 * (population{t}(x2).Dec - population{t}(x3).Dec);
-                        offspring(i).Dec = DE_Crossover(offspring(i).Dec, population{t}(i).Dec, CR);
+                        offspring(i).Dec = binomialCrossover(offspring(i).Dec, population{t}(i).Dec, CR);
                     case 3 % DE/current-to-rand/1
                         offspring(i).Dec = population{t}(i).Dec + Algo.F2 * (population{t}(x1).Dec - population{t}(i).Dec) + Algo.F1 * (population{t}(x2).Dec - population{t}(x3).Dec);
                 end
             end
 
-            offspring(i).Dec = BoundaryClip(offspring(i).Dec);
+            offspring(i).Dec = clipNormalizedDecisions(offspring(i).Dec);
 
             offspring(i).isChild = true;
             offspring(i).ST = DE_Pool(i);
@@ -146,7 +146,7 @@ methods
     function Best = getBest(Algo, population)
         Best = {};
         for t = 1:length(population)
-            FrontNo = NDSort(population{t}.Objs, population{t}.CVs, inf);
+            FrontNo = sortNondominated(population{t}.Objs, population{t}.CVs, inf);
             Best{t} = find(FrontNo == 1);
         end
     end

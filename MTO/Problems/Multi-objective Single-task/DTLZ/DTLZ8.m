@@ -64,7 +64,7 @@ methods
             temp = (0:1 / (N - 1):1)';
             optimum{1} = [(1 - temp) / 4, temp];
         else
-            temp = UniformPoint(N / (M - 1), 3);
+            temp = generateUniformPoints(N / (M - 1), 3);
             temp(:, 3) = temp(:, 3) / 2;
             temp = temp(temp(:, 1) >= (1 - temp(:, 3)) / 4 & temp(:, 1) <= temp(:, 2) & temp(:, 3) <= 1/3, :);
             optimum{1} = [repmat(temp(:, 2), M - 1, M - 1), repmat(temp(:, 3), M - 1, 1)];

@@ -66,7 +66,7 @@ methods
     function run(Algo, Prob)
         operator = split(Algo.Operator, '/');
         % initialize
-        population = Initialization(Algo, Prob, Individual_DE);
+        population = initializePopulations(Algo, Prob, Individual_DE);
         if max(Prob.M) > 1
             for t = 1:Prob.T
                 rank = NSGA2Sort(population{t});
@@ -93,10 +93,10 @@ methods
                 else
                     sign = 0;
                 end
-                m_pt = select_task(table(t, :));
+                m_pt = selectSourceTask(table(t, :));
 
                 %直接轮盘赌
-                %m_pt=select_task(table(t,:));
+
                 if rand < table(t, m_pt) %从前一个任务中迁移一些染色体去繁殖,迁移策略是迁移过去的变量减去前一任务的均值，加上当前任务的均值
                     option = 1;
                 else
@@ -107,18 +107,18 @@ methods
                 if rand > 0.9
                     option = 0;
                 end
-                [~, order] = varOrder2(archive{m_pt}, archive{t}, Prob.D(m_pt), Prob.D(t), option);
-                % [~,order]=varOrder2(population{m_pt},population{t},Prob.D(m_pt),Prob.D(t),option);
+                [~, order] = matchTransferVariables(archive{m_pt}, archive{t}, Prob.D(m_pt), Prob.D(t), option);
+
                 if sign == 1 || sign == 2
                     nTransfer = round(scale(t, m_pt) * Prob.N);
                     tempPopulation = population{t}(end:-1:1);
-                    % [~,order]=varOrder2(population{m_pt},population{t},Prob.D(m_pt),Prob.D(t),option);
-                    tempPopulation(1:nTransfer) = m_transfer1(population{m_pt}, population{t}, Prob.D(m_pt), Prob.D(t), nTransfer, order, option);
+
+                    tempPopulation(1:nTransfer) = transferMappedDecisions(population{m_pt}, population{t}, Prob.D(m_pt), Prob.D(t), nTransfer, order, option);
                 else
                     nTransfer = round(0.1 * Prob.N);
                     tempPopulation = population{t};
-                    % [~,order]=varOrder2(population{m_pt},population{t},Prob.D(m_pt),Prob.D(t),option);
-                    transpop = m_transfer1(population{m_pt}, population{t}, Prob.D(m_pt), Prob.D(t), nTransfer, order, option);
+
+                    transpop = transferMappedDecisions(population{m_pt}, population{t}, Prob.D(m_pt), Prob.D(t), nTransfer, order, option);
                 end
 
                 for i = 1:length(tempPopulation)
@@ -190,37 +190,12 @@ methods
     end
 
     function offspring = Generation_GA(Algo, population)
-        indorder = randperm(length(population));
-        count = 1;
-        for i = 1:ceil(length(population) / 2)
-            p1 = indorder(i);
-            p2 = indorder(i + fix(length(population) / 2));
-            offspring(count) = population(p1);
-            offspring(count + 1) = population(p2);
-
-            [offspring(count).Dec, offspring(count + 1).Dec] = GA_Crossover(population(p1).Dec, population(p2).Dec, Algo.mu);
-
-            offspring(count).Dec = GA_Mutation(offspring(count).Dec, Algo.mum);
-            offspring(count + 1).Dec = GA_Mutation(offspring(count + 1).Dec, Algo.mum);
-
-            for x = count:count + 1
-                offspring(x).Dec = BoundaryClip(offspring(x).Dec);
-            end
-            count = count + 2;
-        end
+        order = randperm(length(population));
+        offspring = generateGAOffspring(population, Algo.mu, Algo.mum, order);
     end
 
-    function offspring = Generation_DE(Algo, population)
-        for i = 1:length(population)
-            offspring(i) = population(i);
-            A = randperm(length(population), 4);
-            A(A == i) = []; x1 = A(1); x2 = A(2); x3 = A(3);
-            offspring(i).Dec = population(x1).Dec + population(i).F * (population(x2).Dec - population(x3).Dec);
-            offspring(i).Dec = DE_Crossover(offspring(i).Dec, population(i).Dec, population(i).CR);
-
-            rand_Dec = rand(1, length(offspring(i).Dec));
-            offspring(i).Dec = BoundaryRandomReset(offspring(i).Dec, rand_Dec);
-        end
+    function offspring = Generation_DE(~, population)
+        offspring = generateDEOffspring(population);
     end
 
     function offspring = Generation_DE1(Algo, population, tempPop)
@@ -229,7 +204,7 @@ methods
             A = randperm(length(population), 4);
             A(A == i) = []; x1 = A(1); x2 = A(2); x3 = A(3);
             offspring(i).Dec = population(x1).Dec + tempPop(i).F * (population(x2).Dec - population(x3).Dec);
-            offspring(i).Dec = DE_Crossover(offspring(i).Dec, tempPop(i).Dec, tempPop(i).CR);
+            offspring(i).Dec = binomialCrossover(offspring(i).Dec, tempPop(i).Dec, tempPop(i).CR);
 
             rand_Dec = rand(1, length(offspring(i).Dec));
             offspring(i).Dec = BoundaryRandomReset(offspring(i).Dec, rand_Dec);
@@ -242,10 +217,10 @@ methods
         for i = 1:length(population)
             p1 = indorder(i);
             offspring(count) = population(p1);
-            [offspring(count).Dec, ~] = GA_Crossover(tempPop(i).Dec, population(p1).Dec, Algo.mu);
-            offspring(count).Dec = GA_Mutation(offspring(count).Dec, Algo.mum);
+            [offspring(count).Dec, ~] = simulatedBinaryCrossover(tempPop(i).Dec, population(p1).Dec, Algo.mu);
+            offspring(count).Dec = polynomialMutation(offspring(count).Dec, Algo.mum);
 
-            offspring(count).Dec = BoundaryClip(offspring(count).Dec);
+            offspring(count).Dec = clipNormalizedDecisions(offspring(count).Dec);
             count = count + 1;
         end
     end
@@ -254,7 +229,7 @@ methods
         i = mod(Algo.Gen, 3); N = size(population, 2);
         tempPop = archive(i * N + 1:(i + 1) * N);
         if Prob.M == 1
-            [~, replace] = Selection_Tournament(tempPop, population);
+            [~, replace] = replacePairwise(tempPop, population);
             tempPop(replace) = population(replace);
         else
             P = [tempPop, population];

@@ -41,7 +41,7 @@ methods
 
     function run(Algo, Prob)
         % Initialize
-        population = Initialization(Algo, Prob, Individual_PSO);
+        population = initializePopulations(Algo, Prob, Individual_PSO);
         for t = 1:Prob.T
             CV = sum(max(0, population{t}.Cons), 2);
             CVmax = max(CV);
@@ -76,7 +76,7 @@ methods
                 loser(replace) = temp;
                 off_com = Algo.Generation_COM(pop_com{t}(loser), pop_com{t}(winner), y);
 
-                learning_pool = TournamentSelection(2, Prob.N, fit_coo{t});
+                learning_pool = selectTournamentIndices(2, Prob.N, fit_coo{t});
                 off_coo = Algo.Generation_COO(pop_coo{t}(learning_pool));
 
                 offspring = [off_com, off_coo];
@@ -105,11 +105,11 @@ methods
             offspring(count).Dec = loser(i).Dec + offspring(count).V + ...
                 rand() .* (offspring(count).V - loser(i).V) * (-1)^n;
 
-            offspring(count).Dec = GA_Mutation(offspring(count).Dec, Algo.MuM);
-            offspring(count + 1).Dec = GA_Mutation(offspring(count + 1).Dec, Algo.MuM);
+            offspring(count).Dec = polynomialMutation(offspring(count).Dec, Algo.MuM);
+            offspring(count + 1).Dec = polynomialMutation(offspring(count + 1).Dec, Algo.MuM);
 
             for x = count:count + 1
-                offspring(x).Dec = BoundaryClip(offspring(x).Dec);
+                offspring(x).Dec = clipNormalizedDecisions(offspring(x).Dec);
             end
             count = count + 2;
         end
@@ -123,13 +123,13 @@ methods
             offspring(count) = population(p1);
             offspring(count + 1) = population(p2);
 
-            [offspring(count).Dec, offspring(count + 1).Dec] = GA_Crossover(population(p1).Dec, population(p2).Dec, Algo.MuC);
+            [offspring(count).Dec, offspring(count + 1).Dec] = simulatedBinaryCrossover(population(p1).Dec, population(p2).Dec, Algo.MuC);
 
-            offspring(count).Dec = GA_Mutation(offspring(count).Dec, Algo.MuM);
-            offspring(count + 1).Dec = GA_Mutation(offspring(count + 1).Dec, Algo.MuM);
+            offspring(count).Dec = polynomialMutation(offspring(count).Dec, Algo.MuM);
+            offspring(count + 1).Dec = polynomialMutation(offspring(count + 1).Dec, Algo.MuM);
 
             for x = count:count + 1
-                offspring(x).Dec = BoundaryClip(offspring(x).Dec);
+                offspring(x).Dec = clipNormalizedDecisions(offspring(x).Dec);
             end
             count = count + 2;
         end

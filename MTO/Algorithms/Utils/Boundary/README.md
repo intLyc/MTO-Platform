@@ -6,7 +6,7 @@ convert decisions to real values before applying the original repair rule.
 
 | Function | Existing strategy preserved |
 | --- | --- |
-| `BoundaryClip` | Clamp to `[0, 1]` |
+| `clipNormalizedDecisions` | Clamp to `[0, 1]` when the problem is bounded or omitted |
 | `BoundaryMidpoint` | Move a violation halfway toward its parent |
 | `BoundaryRandomReset` | Replace a violation with caller-supplied random values |
 | `BoundaryRandomResample` | Resample only violated dimensions |

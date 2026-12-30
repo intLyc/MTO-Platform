@@ -55,14 +55,20 @@ methods
 
         evQuality = zeros(1, Prob.T); % evolution quality
         stage = 1;
+        firstStage = [];
         pseet = 0.0;
 
-        population = Initialization(Algo, Prob, Individual_DE);
+        population = initializePopulations(Algo, Prob, Individual_DE);
         for t = 1:Prob.T
             Arc{t} = Individual_DE.empty();
         end
 
         while Algo.notTerminated(Prob, population)
+            % Only stage one needs the full trajectory for task grouping.
+            current = [Algo.Result(:, end).Obj].';
+            if stage == 1
+                firstStage(:, end + 1) = current;
+            end
             for t = 1:Prob.T
                 for i = 1:length(population{t})
                     if stage == 1
@@ -118,7 +124,7 @@ methods
                 % Evaluation
                 offspring = Algo.Evaluation(offspring, Prob, t);
                 % Selection
-                [~, replace] = Selection_Tournament(population{t}, offspring);
+                [~, replace] = replacePairwise(population{t}, offspring);
                 if stage == 2
                     sucParamCount(selParamId, t) = sucParamCount(selParamId, t) + 1;
                 end
@@ -134,8 +140,8 @@ methods
             % evolution quality evaluation
             if stage == 2
                 for t = 1:Prob.T
-                    diff1 = abs(Algo.Result(t, Algo.G1 - 1).Obj - Algo.Result(t, Algo.Gen - 1).Obj);
-                    diff2 = abs(Algo.Result(t, 1).Obj - Algo.Result(t, Algo.Gen - 1).Obj);
+                    diff1 = abs(groupingObj(t) - current(t));
+                    diff2 = abs(initialObj(t) - current(t));
                     evQuality(t) = diff1 / (diff2 +1e-25);
                 end
             end
@@ -144,7 +150,10 @@ methods
             if Algo.Gen == Algo.G1
                 stage = 2;
                 task_rank = ones(1, Prob.T);
-                [ngroup, groupId] = task_grouping(reshape(cat(1, Algo.Result.Obj), Prob.T, Algo.G1 - 1));
+                [ngroup, groupId] = task_grouping(firstStage);
+                initialObj = firstStage(:, 1);
+                groupingObj = firstStage(:, end);
+                firstStage = [];
                 groupsize = zeros(1, ngroup);
                 groupMemberId = cell(1, ngroup);
                 for gi = 1:ngroup
@@ -189,7 +198,7 @@ methods
             offspring(i).Dec = population(i).Dec + ...
                 population(i).F * (population(pbest).Dec - population(i).Dec) + ...
                 population(i).F * (population(x1).Dec - union(x2).Dec);
-            offspring(i).Dec = DE_Crossover(offspring(i).Dec, population(i).Dec, population(i).CR);
+            offspring(i).Dec = binomialCrossover(offspring(i).Dec, population(i).Dec, population(i).CR);
 
             offspring(i).Dec = BoundaryMidpoint(offspring(i).Dec, population(i).Dec);
         end

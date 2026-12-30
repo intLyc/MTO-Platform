@@ -52,7 +52,7 @@ methods
         CR_pool = [0.1, 0.2, 1.0];
 
         % Initialization
-        population = Initialization(Algo, Prob, Individual);
+        population = initializePopulations(Algo, Prob, Individual);
         archive = population;
         for t = 1:Prob.T
             Ep0{t} = min(10^(Prob.D(t) / 2), max([population{t}.CV]));
@@ -99,7 +99,7 @@ methods
 
                 % selection
                 [population{t}] = Algo.Selection(population{t}, offspring, weights);
-                [archive{t}] = Selection_Tournament(archive{t}, offspring);
+                [archive{t}] = replacePairwise(archive{t}, offspring);
             end
         end
     end
@@ -124,7 +124,7 @@ methods
                 offspring(i).Dec = population(x1).Dec + ...
                     F * (population(best).Dec - population(x1).Dec) + ...
                     F * (population(x2).Dec - population(x3).Dec);
-                offspring(i).Dec = DE_Crossover(offspring(i).Dec, population(i).Dec, CR);
+                offspring(i).Dec = binomialCrossover(offspring(i).Dec, population(i).Dec, CR);
             else
                 % current-to-rand
                 offspring(i).Dec = population(i).Dec + ...

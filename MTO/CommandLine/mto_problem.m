@@ -4,7 +4,10 @@ function problem = mto_problem(source, varargin)
 %   P = mto_problem(@(X)sum(X.^2,2),[-1 -1],[1 1],'N',20,'maxFE',500);
 %   P = mto_problem(tasks,'Name','Plant','Version','1','InputFiles',{'input.mat'});
 %   Tasks require Fnc, Lb and Ub. Optional task fields are M, Constraint,
-%   Optimum and Vectorized. Use Vectorized=false for one call per sample.
+%   Optimum, Reference and Vectorized. Use Vectorized=false for one call per sample.
+%   Reference.Front and Reference.HVPoint have independent meanings.
+%   mto_run and mto_solve preserve both in MTOData. Pass 'Reference',P
+%   to mto_metric or mto_report to override an archive for one analysis.
 session = mto_session(); %#ok<NASGU>
 if ischar(source) || isStringScalar(source)
     parser = inputParser;
@@ -12,12 +15,15 @@ if ischar(source) || isStringScalar(source)
     addParameter(parser,'Parameters',struct());
     addParameter(parser,'N',[]);
     addParameter(parser,'maxFE',[]);
+    addParameter(parser,'Reference',[]);
     parse(parser,varargin{:});
     spec = parser.Results;
     spec.Name = source;
     spec = rmfield(spec,parser.UsingDefaults);
+    if isfield(spec,'Reference'), spec = rmfield(spec,'Reference'); end
     objects = mto_resolve(spec,'Problems');
     problem = objects{1};
+    if ~isempty(parser.Results.Reference), problem.setReference(parser.Results.Reference); end
     return;
 end
 if isa(source,'function_handle')
@@ -38,6 +44,7 @@ addParameter(parser,'maxFE',10000);
 addParameter(parser,'M',1);
 addParameter(parser,'Constraint',[]);
 addParameter(parser,'Optimum',[]);
+addParameter(parser,'Reference',[]);
 addParameter(parser,'Vectorized',true);
 parse(parser,varargin{:});
 opt = parser.Results;
@@ -50,7 +57,7 @@ tasks = source(:).';
 fields = {'M','Constraint','Optimum','Vectorized'};
 for i = 1:numel(tasks)
     t = tasks(i);
-    mto_check_fields(t,[{'Fnc','Lb','Ub'},fields],'task');
+    mto_check_fields(t,[{'Fnc','Lb','Ub','Reference'},fields],'task');
     if ~all(isfield(t,{'Fnc','Lb','Ub'})) || ~isa(t.Fnc,'function_handle')
         error('MToP:TaskFunction','Task %d needs Fnc, Lb and Ub.',i);
     end
@@ -79,4 +86,16 @@ if any([tasks.M] == 1) && any([tasks.M] > 1)
     error('MToP:MixedObjectives','Use separate problems for single- and multi-objective tasks.');
 end
 problem = FunctionProblem(tasks,opt);
+if isfield(tasks,'Reference') && any(~cellfun(@isempty,{tasks.Reference}))
+    if ~isempty(opt.Reference)
+        error('MToP:InvalidReference','Specify task references or a problem Reference, not both.');
+    end
+    refs = problem.getReference();
+    for i = 1:numel(tasks)
+        refs(i) = ApplyMTOReference(refs(i),tasks(i).Reference);
+    end
+    problem.setReference(refs);
+elseif ~isempty(opt.Reference)
+    problem.setReference(opt.Reference);
+end
 end

@@ -41,7 +41,7 @@ methods
 
     function run(Algo, Prob)
         % Initialization
-        population = Initialization(Algo, Prob, Individual);
+        population = initializePopulations(Algo, Prob, Individual);
 
         while Algo.notTerminated(Prob, population)
             for t = 1:Prob.T
@@ -56,7 +56,7 @@ methods
                 % Evaluation
                 offspring = Algo.Evaluation(offspring, Prob, t);
                 % Selection
-                population{t} = Selection_Elit(population{t}, offspring);
+                population{t} = selectEliteSurvivors(population{t}, offspring);
             end
             for t = 1:Prob.T
                 % Elite solution transfer
@@ -78,9 +78,9 @@ methods
             while x3 == i || x3 == x2 || x3 == x1, x3 = randi(size(popf_dec, 1)); end
 
             offspring(i).Dec = population(x1).Dec + Algo.F * (popf_dec(x2, :) - popf_dec(x3, :));
-            offspring(i).Dec = DE_Crossover(offspring(i).Dec, population(i).Dec, Algo.CR);
+            offspring(i).Dec = binomialCrossover(offspring(i).Dec, population(i).Dec, Algo.CR);
 
-            offspring(i).Dec = BoundaryClip(offspring(i).Dec);
+            offspring(i).Dec = clipNormalizedDecisions(offspring(i).Dec);
         end
     end
 end

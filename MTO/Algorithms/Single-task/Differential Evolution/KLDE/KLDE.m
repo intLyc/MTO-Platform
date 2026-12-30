@@ -47,7 +47,7 @@ methods
 
     function run(Algo, Prob)
         % Initialization
-        population = Initialization(Algo, Prob, Individual);
+        population = initializePopulations(Algo, Prob, Individual);
         for t = 1:Prob.T
             in_list{t} = [];
             out_list{t} = [];
@@ -62,7 +62,7 @@ methods
                 % Evaluation
                 offspring = Algo.Evaluation(offspring, Prob, t);
                 % Selection
-                [~, replace] = Selection_Tournament(population{t}, offspring);
+                [~, replace] = replacePairwise(population{t}, offspring);
                 OldDec = population{t}(replace).Decs;
                 NewDec = offspring(replace).Decs;
                 in_list{t} = [in_list{t}; OldDec];
@@ -103,8 +103,8 @@ methods
             else
                 offspring(i).Dec = population(x1).Dec + Algo.F * (population(x2).Dec - population(x3).Dec);
             end
-            offspring(i).Dec = DE_Crossover(offspring(i).Dec, population(i).Dec, Algo.CR);
-            population(i).Dec = BoundaryClip(population(i).Dec);
+            offspring(i).Dec = binomialCrossover(offspring(i).Dec, population(i).Dec, Algo.CR);
+            population(i).Dec = clipNormalizedDecisions(population(i).Dec);
         end
     end
 end

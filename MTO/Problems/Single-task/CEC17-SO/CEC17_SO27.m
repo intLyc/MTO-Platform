@@ -22,25 +22,14 @@ methods
 
     function Prob = setParameter(Prob, Parameter)
         D = str2double(Parameter{3});
-        if Prob.D == D
-            Prob.setRunParameter(Parameter(1:2));
-        else
-            Prob.D = D;
-            Prob.maxFE = 10000 * Prob.D;
-            Prob.setRunParameter({Parameter{1}, num2str(Prob.maxFE)});
-        end
+        setDimensionParameters(Prob, Parameter, D, 10000 * D);
     end
 
     function setTasks(Prob)
         if isempty(Prob.D)
             Prob.D = Prob.defaultD;
         end
-        Tasks(1) = benchmark_CEC17_SO(27, Prob.D);
-        Prob.T = 1;
-        Prob.D(1) = Tasks(1).Dim;
-        Prob.Fnc{1} = Tasks(1).Fnc;
-        Prob.Lb{1} = Tasks(1).Lb;
-        Prob.Ub{1} = Tasks(1).Ub;
+        assignBenchmarkTasks(Prob, benchmark_CEC17_SO(27, Prob.D));
     end
 end
 end

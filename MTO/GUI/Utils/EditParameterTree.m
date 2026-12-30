@@ -17,7 +17,7 @@ values = parameters(2:2:end);
 if strcmp(values{index/2}, node.Text), return; end
 values{index/2} = node.Text;
 try
-    root.NodeData.setParameter(values);
+    applyParameterValues(root.NodeData, values);
 catch exception
     RefreshParameterTree(root);
     rethrow(exception);

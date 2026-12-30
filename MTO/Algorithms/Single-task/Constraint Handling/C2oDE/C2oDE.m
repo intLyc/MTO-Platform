@@ -47,7 +47,7 @@ methods
         CR_pool = [0.1, 0.2, 1.0];
 
         % Initialization
-        population = Initialization(Algo, Prob, Individual);
+        population = initializePopulations(Algo, Prob, Individual);
 
         for t = 1:Prob.T
             Ep0{t} = max([population{t}.CV]);
@@ -77,11 +77,11 @@ methods
                 % Pre Selection
                 for i = 1:length(population{t})
                     idx = (i - 1) * 3 + (1:3);
-                    [~, ~, best] = min_FP(offspring_temp(idx).Objs, offspring_temp(idx).CVs);
+                    [~, ~, best] = bestByFeasibility(offspring_temp(idx).Objs, offspring_temp(idx).CVs);
                     offspring(i) = offspring_temp(idx(best));
                 end
                 % Selection
-                population{t} = Selection_Tournament(population{t}, offspring, Ep);
+                population{t} = replacePairwise(population{t}, offspring, Ep);
             end
         end
     end
@@ -102,18 +102,18 @@ methods
             offspring(j).Dec = population(i).Dec + ...
                 F * (population(best).Dec - population(i).Dec) + ...
                 F * (population(x1).Dec - population(x2).Dec);
-            offspring(j).Dec = DE_Crossover(offspring(j).Dec, population(i).Dec, CR);
+            offspring(j).Dec = binomialCrossover(offspring(j).Dec, population(i).Dec, CR);
 
             % rand-to-best-modified
             A = randperm(length(population), 5);
             A(A == i) = []; x1 = A(1); x2 = A(2); x3 = A(3); x4 = A(4);
-            [~, ~, best] = min_FP(population.Objs, population.CVs);
+            [~, ~, best] = bestByFeasibility(population.Objs, population.CVs);
             F = F_pool(randi(length(F_pool)));
             CR = CR_pool(randi(length(CR_pool)));
             offspring(j + 1).Dec = population(x1).Dec + ...
                 F * (population(best).Dec - population(x2).Dec) + ...
                 F * (population(x3).Dec - population(x4).Dec);
-            offspring(j + 1).Dec = DE_Crossover(offspring(j + 1).Dec, population(i).Dec, CR);
+            offspring(j + 1).Dec = binomialCrossover(offspring(j + 1).Dec, population(i).Dec, CR);
 
             % current-to-rand
             A = randperm(length(population), 4);
@@ -123,7 +123,7 @@ methods
                 rand() * (population(x1).Dec - population(i).Dec) + ...
                 F * (population(x2).Dec - population(x3).Dec);
 
-            offspring(i).Dec = BoundaryClip(offspring(i).Dec);
+            offspring(i).Dec = clipNormalizedDecisions(offspring(i).Dec);
 
             % boundary check
             for x = j:j + 2

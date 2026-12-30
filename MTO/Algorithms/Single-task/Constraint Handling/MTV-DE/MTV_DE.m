@@ -48,7 +48,7 @@ methods
 
     function run(Algo, Prob)
         % Initialization
-        population = Initialization(Algo, Prob, Individual);
+        population = initializePopulations(Algo, Prob, Individual);
 
         while Algo.notTerminated(Prob, population)
             for t = 1:Prob.T
@@ -59,11 +59,11 @@ methods
                 % Pre Selection
                 for i = 1:length(population{t})
                     idx = (i - 1) * Algo.No + (1:Algo.No);
-                    [~, ~, best] = min_FP(offspring_temp(idx).Objs, offspring_temp(idx).CVs);
+                    [~, ~, best] = bestByFeasibility(offspring_temp(idx).Objs, offspring_temp(idx).CVs);
                     offspring(i) = offspring_temp(idx(best));
                 end
                 % Selection
-                [~, replace] = Selection_Tournament(population{t}, offspring);
+                [~, replace] = replacePairwise(population{t}, offspring);
                 replace_obj = population{t}.Objs > offspring.Objs;
                 idx_sr = rand(1, length(population{t})) <= Algo.SR;
                 replace(idx_sr) = replace_obj(idx_sr);
@@ -81,9 +81,9 @@ methods
                 A(A == i) = []; x1 = A(1); x2 = A(2); x3 = A(3);
 
                 offspring(j + k).Dec = population(x1).Dec + Algo.F * (population(x2).Dec - population(x3).Dec);
-                offspring(j + k).Dec = DE_Crossover(offspring(j + k).Dec, population(i).Dec, Algo.CR);
+                offspring(j + k).Dec = binomialCrossover(offspring(j + k).Dec, population(i).Dec, Algo.CR);
 
-                offspring(j + k).Dec = BoundaryClip(offspring(j + k).Dec);
+                offspring(j + k).Dec = clipNormalizedDecisions(offspring(j + k).Dec);
             end
         end
     end

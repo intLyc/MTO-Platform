@@ -1,6 +1,7 @@
 classdef Problem < handle
-%% Problem Base Class
-% Inherit the Problem class and implement the abstract functions
+%PROBLEM Base for task sets. Implement setTasks(Prob) to fill dimensions,
+% bounds and evaluators. Construction calls setTasks before the subclass
+% constructor returns. The runner calls it again for each repetition.
 
 %------------------------------- Copyright --------------------------------
 % Copyright (c) Yanchi Li. You are free to use the MToP for research
@@ -17,7 +18,7 @@ properties (Constant)
 end
 
 properties
-    Name char % Algorithm/Problem Name
+    Name char % Display name
 
     T double % Tasks number
     N double % Population size for each task
@@ -31,6 +32,10 @@ properties
 
     Bounded logical = true % Is the problem bounded
     ReEvalBest logical = false % Re-evaluate the best solution
+end
+
+properties (Access = private)
+    ReferenceOverride = [] % Runtime analysis settings, separate from MTOData
 end
 
 methods (Abstract)
@@ -62,19 +67,54 @@ methods
     end
 
     function Parameter = getParameter(Prob)
-        % Default getParameter
-        % return parameter, contains {para1, value1, para2, value2, ...} (string)
+        % Alternating display labels and text values in setter order.
         Parameter = Prob.getRunParameter();
     end
 
     function Prob = setParameter(Prob, Parameter)
-        % Default getParameter
-        % arg Parameter, contains {value1, value2, ...} (string)
+        % Accept only the text values. setRunParameter also rebuilds tasks.
         Prob.setRunParameter(Parameter);
     end
 
+    function setReference(Prob, reference)
+        % Replace or clear the analysis settings without freezing other tasks.
+        if isempty(reference)
+            Prob.ReferenceOverride = [];
+            return;
+        end
+        if max(Prob.M) <= 1
+            error('MToP:InvalidReference','Only multi-objective problems accept a reference.');
+        end
+        [~, spec] = ApplyMTOReference(readTaskReferences(Prob), reference);
+        Prob.ReferenceOverride = spec;
+    end
+
+    function [refs, optimum] = getReference(Prob)
+        % Resolve a snapshot once, even for stochastic reference providers.
+        % The optional second output is the numeric 1.x archive representation.
+        [refs, optimum] = readTaskReferences(Prob);
+        refs = ApplyMTOReference(refs, Prob.ReferenceOverride);
+        if nargout < 2 || (isempty(Prob.ReferenceOverride) && ismethod(Prob, 'getOptimum'))
+            return;
+        end
+        optimum = cell(1,Prob.T);
+        for t = 1:Prob.T
+            if strcmp(refs(t).FrontKind,'known') && size(refs(t).Front,1)>1
+                optimum{t} = refs(t).Front;
+            elseif ~isempty(refs(t).HVPoint)
+                optimum{t} = refs(t).HVPoint;
+            else
+                % A certified singleton loses its type in a numeric 1.x cell.
+                % Keep it in the analysis configuration, never as a fake HV point.
+                optimum{t} = zeros(0,refs(t).M);
+            end
+        end
+    end
+
     function [Objs, Cons] = evaluate(Prob, x, t)
-        % Evaluate the objective and constraint values of x on task t
+        % Real-space N-by-D(t) rows in, N-by-M(t) objectives and N-by-C
+        % constraints out. Feasible rows satisfy Cons <= 0. The optimizer
+        % owns FE accounting. External callers may use mto_evaluate.
         if Prob.Bounded
             x = max(min(x, Prob.Ub{t}), Prob.Lb{t});
         end

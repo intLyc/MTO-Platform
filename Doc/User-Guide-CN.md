@@ -24,17 +24,17 @@ v2.0 支持用 [JSON 接口](./Agent.md)发现、检查和执行实验。通过 
 ```matlab
 mto_setup();
 p = struct('Name','CMT1','N',16,'maxFE',384);
-D = mto_run({'MFEA','MFDE'},p,'Reps',3,'Global_Seed',2333);
+D = mto_run({'MFEA','MFDE'},p,'Reps',3,'GlobalSeed',2333);
 check = mto_replay(D,'Algorithms',1,'Reps',1);
 disp(check.Matched);
 ```
 
-原有的命令行调用方式继续可用。
+新脚本推荐使用 `Parallel`、`ResultsNum`、`SaveDec`、`SaveMeta`、`SaveName` 和 `GlobalSeed`。原来的 `Par_Flag` 等[参数名](Command-Line.md#run-options)及位置参数继续可用。同一项只写一种名称。自定义算法和问题可以沿用原方法与属性名，历史数据无需转换。若算法或回调按代次读取历史，请按[迁移手册](Migration-1x.md#access-earlier-generations)在构造函数中设置 `KeepAllHistory = true`。
 
 ```matlab
 mto({MFEA, MFDE},{CMT1, CMT2})
 mto({MFEA, MFDE},{CMT1, CMT2}, 5, true, 100, false, 'MTOData.mat', 2333)
-mto({MFEA, MFDE},{CMT1, CMT2}, 'Reps', 5, 'Par_Flag', true)
+mto({MFEA, MFDE},{CMT1, CMT2}, 'Reps', 5, 'Parallel', true)
 ```
 
 ### 添加算法
@@ -54,13 +54,17 @@ function run(Algo, Prob)
 
 4. 可参考 `MFEA` 或 `MO-MFEA` 实现。
 
+已有算法可以继续使用 `Evaluation` 和 `notTerminated`。新代码可用 `evaluatePopulation` 评价归一化决策并累计 FE，用 `recordAndCheckProgress` 记录当代结果并检查终止条件。只查询剩余总预算可用 `hasEvaluationBudget`，它不会记录结果。[Compatibility](../MTO/Compatibility/) 目录中的 1.x 公共函数旧名已弃用，将在未来版本停止支持。升级后请执行一次 `mto_setup()`，按[迁移手册](Migration-1x.md#shared-functions)逐步替换。这项变更不影响 `mto`、`MTO_CMD`、基类扩展方法或历史 `MTOData`。
+
+用 `mto_info('AEMEA','Algorithms')` 查看 `ParameterSchema` 中的键、别名、类型和可选值。自定义类可以声明常量 `ParameterKeys`，使显示文字与调用参数分开。批量修改维数与 `maxFE` 时，平台保留用户明确输入的预算。只改维数时，仍按问题自身的规则确定预算。
+
 ### 添加问题
 
-1. 继承 `Problem` 文件夹下的 **Problem.m** 类
-2. 实现方法：
+1. 继承 `Problems` 目录下的 [Problem](../MTO/Problems/Problem.m) 类。
+2. 在以下方法中设置问题对象的任务属性。
 
 ```matlab
-function Tasks = setTasks()
+function setTasks(Prob)
 ```
 
 3. 在第二行添加标签：
@@ -69,13 +73,22 @@ function Tasks = setTasks()
 <Multi-task/Many-task/Single-task> <Multi-objective/Single-objective> <None/Competitive/Constrained>
 ```
 
-4. 可参考 `CEC17_MTSO` 或 `MTMO_Instance1`。
+4. 可参考 `MTMO_Instance1`。多目标问题可用 `getOptimum` 提供可信前沿，用 `getRefPoint` 提供固定 HV 点。二者可以同时提供，也可以都省略。已有类见 [1.x 迁移手册](Migration-1x.md)。
 
 ### 添加指标
 
-1. 继承 `Metric` 文件夹下的 **Metric.m** 类
-2. 第二行添加标签：`<Metric>`
-3. 可参考 `Obj.m` 和 `IGD.m`。
+1. 在 `MTO/Metrics` 下编写函数 `result = MetricName(MTOData, varargin)`。
+2. 在第二行按适用范围填写标签。可参考 `Obj.m`、`IGD.m` 和[指标实现说明](../MTO/Metrics/README.md)。
+
+### 多目标评价与参考设置
+
+测试模块和自动报告优先使用所有任务均适用的指标。每个任务都有可信前沿时使用 IGD，缺少前沿但固定点均有效时使用 `HV_RefPoint`，其余情况使用相对 HV。即使没有前沿，仍能查看种群。明确指定的指标无法计算时会列出受影响的任务。
+
+打开旧数据时，平台直接读取各任务已保存的固定点。即使 `Fnc` 为空，只要参考点有效，就能选择 **HV-RefPoint**，无需先加载参考文件。已有分数会优先复用。单个固定点不能作为 IGD 的参考前沿。只提供固定点的新问题可以继承 `HVPointProblem`，只实现 `getRefPoint`。
+
+实验模块的指标菜单会过滤不可用项，旧缓存也受相同检查。单个问题各任务的目标数相同时，可用 **Set HV point...** 输入一个 JSON 数组，例如 `[110,70]`。用 **Load reference...** 加载逐任务配置，用 **Clear reference** 恢复归档设置。覆盖只影响当前分析，保存数据时保留原参考和缓存。命令行可用 `[refs,info] = mto_reference(D)` 查询，详见[示例和诊断](References.md)。
+
+标准 MOSCP2 的第 3、4 个任务用旧点 `[80,40]` 计算 HV 时只能得到零。新实验这两个任务改用 `[110,70]`，前两个任务保持原点。旧档如保存了目标种群，可加载[逐任务配置](Examples/MOSCP2-Reference.json)统一重算，无需重跑算法。按算法或重复次数合并新旧默认配置时，平台用修正后的点比较，拆回各来源时恢复原参考点和已保存的分数。
 
 ---
 
@@ -137,17 +150,18 @@ function Tasks = setTasks()
 
 5. **表格统计:**
 
-   * 显示指标并绘制收敛图 / Pareto 前沿
+   * 选定指标后，在表格中选中要绘制的区域。切换指标或重新加载数据后需重新选择。旧档只有分数时，平台会尝试根据原始结果补图。若重算值无法与表中分数核对，平台会保留原表并提示原因。
    * 数据类型: 平均值, 平均值&标准差, 标准差, 中位数, 最优, 最差
    * 统计测试: 无, Wilcoxon, Friedman
    * Wilcoxon 检验用各次运行结果判断显著性。检验显著时，`+` 和 `-` 分别表示当前表格统计量优于和劣于 Base，比较时使用格式化前的数值，Mean&Std 取均值。检验不显著或数值相等时标 `=`，无法检验时留空。
    * 高亮数据: 无, 高亮最优, 高亮最优&最差
-   * 点击 **Save** 保存表格数据
+   * 点击 **Save** 保存表格。运行时勾选 **Save Dec** 后，可选 **Best Dec/PopDecs (mat)** 导出每行最优记录的决策。最小化指标取最小值，最大化指标取最大值。
 
 6. **读取 / 保存数据**
 
-   * 点击 **Save Data** 保存实验数据
-   * 点击 **Load Data** 读取保存的数据
+   * 点击 **Save Data** 保存实验数据。大文件会自动使用 MAT v7.3。请预留临时副本所需的磁盘空间，加载时仍需容纳完整数据的内存。
+   * 点击 **Load Data** 读取保存的数据。
+   * 打开、保存、导出和加载参考文件共用上次确认的目录。取消不会更新记录。首次使用或外置盘未连接时回到 `MTO`。MToP 在 MATLAB 的标准文件选择框打开时临时隐藏，选择或取消后自动恢复。
 
 ### 3. 数据处理模块
 
@@ -163,7 +177,9 @@ function Tasks = setTasks()
 
 GUI 合并时沿用组内最短历史长度的采样规则，拆分无法恢复已舍弃的中间时点。建议保留原文件，或通过[命令行接口](./Command-Line.md#combine-runs-across-versions)设置 `'PreserveHistory',true` 保留各次实验的全部记录。部分数据未保存决策变量时，合并结果将已有的决策保存在 `Meta.PartialDec`，拆出全部含决策的分片时恢复 `Results.Dec`。独立采样的旧决策序列保留原值。
 
-新实验默认沿用原字段。在 MATLAB 中执行 `setpref('MToP','SaveMeta',true)` 可让 GUI 额外记录版本、实验设置和已指定的随机种子。该设置跨会话保留，改为 `false` 即可关闭。命令行可单次传入 `'Save_Meta',true`。具体用法见[跨版本数据处理](./Command-Line.md#combine-runs-across-versions)。
+合并、拆分和缩减历史时，`HV_RefPoint`、目标值等绝对指标随对应记录保留。部分文件未计算某个指标时，已有结果保存在 `Meta.PartialMetrics`，拆出覆盖完整的分片后可直接使用。即使各文件都有分数表，只有部分来源保存的曲线和前沿也会随相应分片保留。旧自定义表缺少 `IsRelative` 标记时也会保留，请按原始公式确认它是否适合跨组比较。相对 HV、排名和跨算法标准化分数需要依据新的比较范围重算。按重复次数拆合时，平台会重新汇总可行率 `FR`。
+
+新实验默认沿用原字段。在 MATLAB 中执行 `setpref('MToP','SaveMeta',true)` 可让 GUI 额外记录版本、实验设置和已指定的随机种子。该设置跨会话保留，改为 `false` 即可关闭。命令行可单次传入 `'SaveMeta',true`。具体用法见[跨版本数据处理](./Command-Line.md#combine-runs-across-versions)。
 
 ---
 

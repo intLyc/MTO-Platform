@@ -14,8 +14,9 @@ cla(app.TUIAxes, 'reset');
 
 if max(app.TData.Problems(1).M) == 1
     result = Obj(app.TData);
+    name = 'Obj';
 else
-    result = IGD(app.TData);
+    [result,name] = TestParetoMetric(app);
 end
 
 xlim_min = inf;
@@ -48,11 +49,7 @@ end
 if isfinite(xlim_min) && isfinite(xlim_max) && xlim_min < xlim_max
     xlim(app.TUIAxes, [xlim_min, xlim_max]);
 end
-if max(app.TData.Problems(1).M) == 1
-    ylabel(app.TUIAxes, 'Obj');
-else
-    ylabel(app.TUIAxes, 'IGD');
-end
+ylabel(app.TUIAxes, name, 'Interpreter', 'none');
 xlabel(app.TUIAxes, 'Evaluation');
 legend(app.TUIAxes, tasks_name, 'Location', 'best');
 grid(app.TUIAxes, 'on');

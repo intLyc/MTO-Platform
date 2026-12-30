@@ -47,7 +47,7 @@ methods
 
     function run(Algo, Prob)
         % Initialize
-        population = Initialization(Algo, Prob, Individual_ET);
+        population = initializePopulations(Algo, Prob, Individual_ET);
         for t = 1:Prob.T
             [rank, FrontNo] = NSGA2Sort(population{t});
             for i = 1:length(population{t})
@@ -66,7 +66,7 @@ methods
                 end
                 % Generation
                 population{t} = [population{t}, transfer_pop];
-                mating_pool = TournamentSelection(2, Prob.N - Algo.G, [1:Prob.N, ones(1, Algo.G)]);
+                mating_pool = selectTournamentIndices(2, Prob.N - Algo.G, [1:Prob.N, ones(1, Algo.G)]);
                 offspring = Algo.Generation(population{t}(mating_pool));
                 % Evaluation
                 offspring = Algo.Evaluation(offspring, Prob, t);
@@ -112,29 +112,13 @@ methods
         for i = 1:Algo.G
             if rand() < Algo.P
                 transfer_pop(i).Dec = 2 * rand() * transfer_pop(i).Dec;
-                transfer_pop(i).Dec = BoundaryClip(transfer_pop(i).Dec);
+                transfer_pop(i).Dec = clipNormalizedDecisions(transfer_pop(i).Dec);
             end
         end
     end
 
     function offspring = Generation(Algo, population)
-        count = 1;
-        for i = 1:ceil(length(population) / 2)
-            p1 = i; p2 = i + fix(length(population) / 2);
-
-            offspring(count) = population(p1);
-            offspring(count + 1) = population(p2);
-
-            [offspring(count).Dec, offspring(count + 1).Dec] = GA_Crossover(population(p1).Dec, population(p2).Dec, Algo.MuC);
-
-            offspring(count).Dec = GA_Mutation(offspring(count).Dec, Algo.MuM);
-            offspring(count + 1).Dec = GA_Mutation(offspring(count + 1).Dec, Algo.MuM);
-
-            for x = count:count + 1
-                offspring(x).Dec = BoundaryClip(offspring(x).Dec);
-            end
-            count = count + 2;
-        end
+        offspring = generateGAOffspring(population, Algo.MuC, Algo.MuM);
     end
 end
 end

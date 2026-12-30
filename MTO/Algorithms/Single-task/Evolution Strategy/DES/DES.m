@@ -24,7 +24,7 @@ classdef DES < Algorithm
 
 methods
     function run(Algo, Prob)
-        population = Initialization(Algo, Prob, Individual);
+        population = initializePopulations(Algo, Prob, Individual);
         lambda = Prob.N; % sample points number
         mu = round(lambda / 2); % effective solutions number
         maxn = max(Prob.D);

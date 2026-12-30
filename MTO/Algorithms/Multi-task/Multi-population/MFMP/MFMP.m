@@ -50,7 +50,7 @@ methods
 
     function run(Algo, Prob)
         % Initialization
-        population = Initialization(Algo, Prob, Individual_DE);
+        population = initializePopulations(Algo, Prob, Individual_DE);
         reduce_flag = false;
         SR(:, 1) = ones(Prob.T, 1);
         RMP(:, 1) = 0.5 * ones(Prob.T, 1);
@@ -92,7 +92,7 @@ methods
                 % Evaluation
                 offspring = Algo.Evaluation(offspring, Prob, t);
                 % Selection
-                [~, replace] = Selection_Tournament(population{t}, offspring);
+                [~, replace] = replacePairwise(population{t}, offspring);
 
                 % calculate SF SCR
                 SF = [population{t}(replace).F];
@@ -181,7 +181,7 @@ methods
                 offspring(i).Dec = population(i).Dec + ...
                     population(i).F * (c_pop(c_pbest).Dec - population(i).Dec) + ...
                     population(i).F * (c_pop(x1).Dec - c_union(x2).Dec);
-                offspring(i).Dec = DE_Crossover(offspring(i).Dec, population(i).Dec, population(i).CR);
+                offspring(i).Dec = binomialCrossover(offspring(i).Dec, population(i).Dec, population(i).CR);
                 flag(i) = 1;
             else
                 pbest = pop_pbest(randi(length(pop_pbest)));
@@ -197,7 +197,7 @@ methods
                 offspring(i).Dec = population(i).Dec + ...
                     population(i).F * (population(pbest).Dec - population(i).Dec) + ...
                     population(i).F * (population(x1).Dec - union(x2).Dec);
-                offspring(i).Dec = DE_Crossover(offspring(i).Dec, population(i).Dec, population(i).CR);
+                offspring(i).Dec = binomialCrossover(offspring(i).Dec, population(i).Dec, population(i).CR);
             end
 
             % offspring(i).Dec(offspring(i).Dec > 1) = 1;

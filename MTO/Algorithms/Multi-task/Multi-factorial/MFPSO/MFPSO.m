@@ -108,7 +108,7 @@ methods
             % Position update
             population(i).Dec = population(i).Dec + population(i).V;
 
-            population(i).Dec = BoundaryClip(population(i).Dec);
+            population(i).Dec = clipNormalizedDecisions(population(i).Dec);
         end
     end
 end

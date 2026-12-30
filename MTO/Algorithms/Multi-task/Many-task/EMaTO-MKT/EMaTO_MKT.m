@@ -52,16 +52,19 @@ methods
 
     function run(Algo, Prob)
         % Initialization
-        population = Initialization(Algo, Prob, Individual_MKT);
+        population = initializePopulations(Algo, Prob, Individual_MKT);
 
+        % Adaptive mating uses only the three latest objective summaries.
+        recent = zeros(3, Prob.T);
         while Algo.notTerminated(Prob, population)
-            % AMP
+            recent(3:-1:2, :) = recent(2:-1:1, :);
+            recent(1, :) = [Algo.Result(:, end).Obj];
             if Algo.Gen < 4
                 AMP(1:Prob.T) = Algo.AMP0;
             else
-                x1 = [Algo.Result(:, Algo.Gen - 1).Obj];
-                x2 = [Algo.Result(:, Algo.Gen - 2).Obj];
-                x3 = [Algo.Result(:, Algo.Gen - 3).Obj];
+                x1 = recent(1, :);
+                x2 = recent(2, :);
+                x3 = recent(3, :);
                 temp1 = x2 - x1;
                 temp2 = x3 - x2;
                 AMP = temp1 ./ (temp1 + temp2);
@@ -104,9 +107,9 @@ methods
                 offspring{t}(count + 1) = population{t}(p2);
 
                 if rand() < AMP(t)
-                    [offspring{t}(count).Dec, offspring{t}(count + 1).Dec] = GA_Crossover(population{t}(p1).Dec, population{t}(p2).Dec, Algo.MuC);
-                    offspring{t}(count).Dec = GA_Mutation(offspring{t}(count).Dec, Algo.MuM);
-                    offspring{t}(count + 1).Dec = GA_Mutation(offspring{t}(count + 1).Dec, Algo.MuM);
+                    [offspring{t}(count).Dec, offspring{t}(count + 1).Dec] = simulatedBinaryCrossover(population{t}(p1).Dec, population{t}(p2).Dec, Algo.MuC);
+                    offspring{t}(count).Dec = polynomialMutation(offspring{t}(count).Dec, Algo.MuM);
+                    offspring{t}(count + 1).Dec = polynomialMutation(offspring{t}(count + 1).Dec, Algo.MuM);
                 else
                     % Knowledge Tansfer
                     current_mean = cluster_model(t).Nich_mean(population{t}(p1).ClusterNum, :);
@@ -116,7 +119,7 @@ methods
                 end
 
                 for x = count:count + 1
-                    offspring{t}(x).Dec = BoundaryClip(offspring{t}(x).Dec);
+                    offspring{t}(x).Dec = clipNormalizedDecisions(offspring{t}(x).Dec);
                 end
                 count = count + 2;
             end

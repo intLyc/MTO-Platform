@@ -141,7 +141,7 @@ methods
             offspring(count + 1) = population(p2);
             if rand() < Algo.PAlpha
                 % crossover
-                [offspring(count).Dec, offspring(count + 1).Dec] = GA_Crossover(population(p1).Dec, population(p2).Dec, Algo.MuC);
+                [offspring(count).Dec, offspring(count + 1).Dec] = simulatedBinaryCrossover(population(p1).Dec, population(p2).Dec, Algo.MuC);
                 % differential mutation
                 if rand() < Algo.PBeta
                     offspring(count).Dec = offspring(count).Dec + ...
@@ -151,14 +151,14 @@ methods
                 end
             else
                 % mutation
-                offspring(count).Dec = GA_Mutation(population(p1).Dec, Algo.MuM);
-                offspring(count + 1).Dec = GA_Mutation(population(p2).Dec, Algo.MuM);
+                offspring(count).Dec = polynomialMutation(population(p1).Dec, Algo.MuM);
+                offspring(count + 1).Dec = polynomialMutation(population(p2).Dec, Algo.MuM);
             end
             % imitation
             offspring(count).Ability = population(p1).Ability;
             offspring(count + 1).Ability = population(p2).Ability;
             for x = count:count + 1
-                offspring(x).Dec = BoundaryClip(offspring(x).Dec);
+                offspring(x).Dec = clipNormalizedDecisions(offspring(x).Dec);
             end
             count = count + 2;
         end

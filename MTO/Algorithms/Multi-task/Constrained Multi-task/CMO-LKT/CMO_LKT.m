@@ -46,7 +46,7 @@ methods
         obj.checkPopulation(Prob.N);
         m1 = 0; m2 = 0;
         % Initialization
-        population = Initialization(obj, Prob, Individual);
+        population = initializePopulations(obj, Prob, Individual);
         con1 = [population{1}.CV];
         con2 = [population{2}.CV];
         % con = [con1,con2];

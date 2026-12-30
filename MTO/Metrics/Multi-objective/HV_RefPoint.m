@@ -1,7 +1,7 @@
 function result = HV_RefPoint(MTOData, varargin)
 % <Single-task/Multi-task/Many-task> <Multi-objective> <None/Constrained>
 
-% HV using Reference Point in Problem.getOptimum (HV_RefPoint)
+% Hypervolume in the original objective units against a fixed HV point.
 
 %------------------------------- Copyright --------------------------------
 % Copyright (c) Yanchi Li. You are free to use the MToP for research
@@ -12,10 +12,10 @@ function result = HV_RefPoint(MTOData, varargin)
 %--------------------------------------------------------------------------
 
 result = CreateMetricResult(MTOData, 'Max', false, true);
-result = ComputeParetoMetric(MTOData, result, false, @prepare, varargin{:});
+result = ComputeParetoMetric(MTOData, result, false, @prepare, mfilename, varargin{:});
 end
 
 function evaluate = prepare(~, ~, ~, reference)
-% Use the coordinatewise maximum of the problem optimum as reference point.
-evaluate = @(front) getHV(front, max(reference, [], 1));
+% The resolver supplies one point in the original objective units.
+evaluate = @(front) getHV(front, reference);
 end

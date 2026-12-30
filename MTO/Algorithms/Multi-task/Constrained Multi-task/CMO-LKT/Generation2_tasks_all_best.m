@@ -44,7 +44,7 @@ for n = 1:size(Niche2, 1)
                 else % %学习另一任务最好
                     off_Niche2(i).Dec = Niche2(n, x1).Dec + obj.F(randperm(3, 1)) * (best_N1(n).Dec - Niche2(n, x1).Dec) + ...
                         obj.F(randperm(3, 1)) * (Niche2(n, x2).Dec - Niche2(n, x3).Dec);
-                    off_Niche2(i).Dec = DE_Crossover(off_Niche2(i).Dec, Niche2(n, i).Dec, obj.CR(randperm(3, 1)));
+                    off_Niche2(i).Dec = binomialCrossover(off_Niche2(i).Dec, Niche2(n, i).Dec, obj.CR(randperm(3, 1)));
                 end
 
             end
@@ -72,11 +72,11 @@ for n = 1:size(Niche2, 1)
                 best_linyu = best_lin(randperm(3, 1));
                 off_Niche2(i).Dec = Niche2(n, x1).Dec + obj.F(randperm(3, 1)) * (best_N2(best_linyu).Dec - Niche2(n, x1).Dec) + ...
                     obj.F(randperm(3, 1)) * (Niche2(n, x2).Dec - Niche2(n, x3).Dec);
-                off_Niche2(i).Dec = DE_Crossover(off_Niche2(i).Dec, Niche2(n, i).Dec, obj.CR(randperm(3, 1)));
+                off_Niche2(i).Dec = binomialCrossover(off_Niche2(i).Dec, Niche2(n, i).Dec, obj.CR(randperm(3, 1)));
             end
         end
 
-        off_Niche2(i).Dec = BoundaryClip(off_Niche2(i).Dec);
+        off_Niche2(i).Dec = clipNormalizedDecisions(off_Niche2(i).Dec);
     end
     offspring2 = [offspring2 off_Niche2];
 end

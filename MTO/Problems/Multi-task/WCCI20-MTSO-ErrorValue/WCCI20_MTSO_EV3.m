@@ -16,14 +16,7 @@ methods
     end
 
     function setTasks(Prob)
-        Tasks = benchmark_WCCI20_MTSO_EV(3);
-        Prob.T = length(Tasks);
-        for t = 1:Prob.T
-            Prob.D(t) = Tasks(t).Dim;
-            Prob.Fnc{t} = Tasks(t).Fnc;
-            Prob.Lb{t} = Tasks(t).Lb;
-            Prob.Ub{t} = Tasks(t).Ub;
-        end
+        assignBenchmarkTasks(Prob, benchmark_WCCI20_MTSO_EV(3));
     end
 end
 end

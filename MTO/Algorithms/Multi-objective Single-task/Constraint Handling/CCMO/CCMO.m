@@ -50,8 +50,8 @@ methods
 
     function run(Algo, Prob)
         % Initialize
-        population1 = Initialization(Algo, Prob, Individual);
-        population2 = Initialization(Algo, Prob, Individual);
+        population1 = initializePopulations(Algo, Prob, Individual);
+        population2 = initializePopulations(Algo, Prob, Individual);
         for t = 1:Prob.T
             [population1{t}, Fitness1{t}] = Selection_SPEA2(population1{t}, Prob.N, 0);
             [population2{t}, Fitness2{t}] = Selection_SPEA2(population2{t}, Prob.N, Inf);
@@ -60,8 +60,8 @@ methods
         while Algo.notTerminated(Prob, population1)
             for t = 1:Prob.T
                 % Generation
-                mating_pool1 = TournamentSelection(2, Prob.N, Fitness1{t});
-                mating_pool2 = TournamentSelection(2, Prob.N, Fitness2{t});
+                mating_pool1 = selectTournamentIndices(2, Prob.N, Fitness1{t});
+                mating_pool2 = selectTournamentIndices(2, Prob.N, Fitness2{t});
                 offspring1 = Algo.Generation(population1{t}(mating_pool1));
                 offspring2 = Algo.Generation(population2{t}(mating_pool2));
                 offspring = [offspring1, offspring2];
@@ -81,10 +81,10 @@ methods
             offspring(i) = population(i);
 
             p2 = i + fix(length(population) / 2);
-            offspring(i).Dec = GA_Crossover(population(i).Dec, population(p2).Dec, Algo.MuC);
-            offspring(i).Dec = GA_Mutation(offspring(i).Dec, Algo.MuM);
+            offspring(i).Dec = simulatedBinaryCrossover(population(i).Dec, population(p2).Dec, Algo.MuC);
+            offspring(i).Dec = polynomialMutation(offspring(i).Dec, Algo.MuM);
 
-            offspring(i).Dec = BoundaryClip(offspring(i).Dec);
+            offspring(i).Dec = clipNormalizedDecisions(offspring(i).Dec);
         end
     end
 end

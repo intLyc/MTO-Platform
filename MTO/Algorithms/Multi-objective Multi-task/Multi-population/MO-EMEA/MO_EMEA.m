@@ -51,7 +51,7 @@ methods
         operator = split(Algo.Operator, '/');
 
         % Initialize
-        population = Initialization(Algo, Prob, Individual);
+        population = initializePopulations(Algo, Prob, Individual);
         for t = 1:Prob.T
             [population{t}, Fitness{t}] = Selection_SPEA2(population{t}, Prob.N);
         end
@@ -65,7 +65,7 @@ methods
         while Algo.notTerminated(Prob, population)
             for t = 1:Prob.T
                 % Generation
-                mating_pool = TournamentSelection(2, Prob.N, Fitness{t});
+                mating_pool = selectTournamentIndices(2, Prob.N, Fitness{t});
                 offspring = Algo.Generation(population{t}(mating_pool));
 
                 % Knowledge Transfer
@@ -82,12 +82,12 @@ methods
                         his_best_dec = his_pop_dec(1:inject_num, 1:Prob.D(k));
 
                         % autoencoding transfer
-                        inject = mDA(init_pop_dec{t}, init_pop_dec{k}, his_best_dec);
+                        inject = mapEliteDecisions(init_pop_dec{t}, init_pop_dec{k}, his_best_dec);
 
                         for i = 1:size(inject, 1)
                             c = Individual();
                             c.Dec = [inject(i, :), rand(1, max(Prob.D) - Prob.D(t))];
-                            c.Dec = BoundaryClip(c.Dec);
+                            c.Dec = clipNormalizedDecisions(c.Dec);
                             inject_pop = [inject_pop, c];
                         end
                     end
@@ -114,22 +114,7 @@ methods
     end
 
     function offspring = Generation(Algo, population)
-        count = 1;
-        for i = 1:ceil(length(population) / 2)
-            p1 = i; p2 = i + fix(length(population) / 2);
-            offspring(count) = population(p1);
-            offspring(count + 1) = population(p2);
-
-            [offspring(count).Dec, offspring(count + 1).Dec] = GA_Crossover(population(p1).Dec, population(p2).Dec, Algo.MuC);
-
-            offspring(count).Dec = GA_Mutation(offspring(count).Dec, Algo.MuM);
-            offspring(count + 1).Dec = GA_Mutation(offspring(count + 1).Dec, Algo.MuM);
-
-            for x = count:count + 1
-                offspring(x).Dec = BoundaryClip(offspring(x).Dec);
-            end
-            count = count + 2;
-        end
+        offspring = generateGAOffspring(population, Algo.MuC, Algo.MuM);
     end
 end
 end

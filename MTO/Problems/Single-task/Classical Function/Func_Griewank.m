@@ -26,13 +26,7 @@ methods
 
     function Prob = setParameter(Prob, Parameter)
         D = str2double(Parameter{3});
-        if Prob.D == D
-            Prob.setRunParameter(Parameter(1:2));
-        else
-            Prob.D = D;
-            Prob.maxFE = 1000 * Prob.D;
-            Prob.setRunParameter({Parameter{1}, num2str(Prob.maxFE)});
-        end
+        setDimensionParameters(Prob, Parameter, D, 1000 * D);
         Prob.Lb{1} = ones(1, Prob.D) * str2double(Parameter{4});
         Prob.Ub{1} = ones(1, Prob.D) * str2double(Parameter{5});
     end

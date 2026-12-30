@@ -17,8 +17,18 @@ properties
     Population = {} % Always indexed by original task ID
     State = {} % Per-task algorithm state
     Shared = struct() % Shared model, memory, or other cross-task state
-    StreamLog = struct([])
-    TaskHistory = {} % Best solutions indexed by each task's own evaluation count
+    StreamLog = struct([]) % Lifecycle and retained evaluation events
+    TaskHistory = {} % Best solutions on each task's local FE clock
+end
+
+properties (Hidden, SetAccess = private)
+    TaskBatchIndices = {} % Original evaluation batch for each retained row
+end
+
+properties (Access = private)
+    TaskSampleCount = []
+    TaskNextSample = []
+    TaskFixedRows = []
 end
 
 properties (Access = protected)
@@ -42,6 +52,10 @@ methods
         Algo.State = {};
         Algo.Shared = struct();
         Algo.TaskHistory = {};
+        Algo.TaskBatchIndices = {};
+        Algo.TaskSampleCount = [];
+        Algo.TaskNextSample = [];
+        Algo.TaskFixedRows = [];
         Algo.Mean = {};
         Algo.Started = [];
         Algo.Completed = [];
@@ -59,6 +73,12 @@ methods
         Algo.Completed = false(1, Prob.T);
         Algo.State = cell(1, Prob.T);
         Algo.TaskHistory = repmat({struct('FE', {}, 'Obj', {}, 'CV', {}, 'Dec', {})}, 1, Prob.T);
+        if ~Algo.KeepAllHistory && Algo.hasFixedTaskBudgets(Prob)
+            Algo.TaskBatchIndices = cell(1, Prob.T);
+            Algo.TaskSampleCount = max(1, round(Algo.Result_Num));
+            Algo.TaskNextSample = 2 * ones(1, Prob.T);
+            Algo.TaskFixedRows = zeros(1, Prob.T);
+        end
         Algo.Mean = cell(1, Prob.T);
         Algo.Population = repmat({Individual.empty(1, 0)}, 1, Prob.T);
         % Placeholder best solutions keep all task slots available to notTerminated.
@@ -94,7 +114,7 @@ methods
     end
 
     function n = remainingFE(Algo, Prob, t)
-        % Zero means unavailable, or an event must be handled before more work.
+        % Per-task allowance up to the next event. Idle jumps change Clock only.
         % Dispatch pending arrival and completion events before allowing more evaluations.
         pending = any(~Algo.Started & Prob.Arrival <= Algo.Clock) || ...
             any(Algo.Started & ~Algo.Completed & Algo.TaskFE >= Prob.TaskBudget);
@@ -107,7 +127,8 @@ methods
     end
 
     function [pop, flag] = Evaluation(Algo, pop, Prob, t)
-        % All objective calls, including transfer/meta-learning, use this entry.
+        % evaluatePopulation dispatches here. Only the prefix fitting the
+        % current time slice is returned. The caller owns the pending tail.
         n = min(numel(pop), Algo.remainingFE(Prob, t));
         pop = pop(1:n);
         flag = false;
@@ -120,9 +141,15 @@ methods
         best = Algo.Best{t};
         dec = [];
         if Algo.Save_Dec, dec = best.Dec; end
-        Algo.TaskHistory{t}(end + 1) = struct('FE', Algo.TaskFE(t), ...
+        if isempty(Algo.TaskBatchIndices)
+            row = numel(Algo.TaskHistory{t}) + 1;
+            logBatch = true;
+        else
+            [row, logBatch] = Algo.taskHistorySlot(t, Prob.TaskBudget(t));
+        end
+        Algo.TaskHistory{t}(row) = struct('FE', Algo.TaskFE(t), ...
             'Obj', best.Obj, 'CV', best.CV, 'Dec', dec);
-        Algo.logEvent(Prob, 'evaluate', t);
+        if logBatch, Algo.logEvent(Prob, 'evaluate', t); end
     end
 
     function Result = getResult(Algo, Prob)
@@ -161,6 +188,44 @@ methods (Abstract, Access = protected)
 end
 
 methods (Access = private)
+    function known = hasFixedTaskBudgets(Algo, Prob)
+        % If the global run can end before all tasks finish, their final
+        % FE counts are unknown. Keep all batches for post-run sampling.
+        budgets = double(Prob.TaskBudget(:));
+        known = numel(budgets) == Prob.T && all(isfinite(budgets) & ...
+            budgets > 0 & budgets == fix(budgets)) && sum(budgets) == Prob.maxFE;
+        if ~known, return; end
+        mc = metaclass(Algo);
+        stop = mc.MethodList(strcmp({mc.MethodList.Name}, 'notTerminated'));
+        known = isscalar(stop) && strcmp(stop.DefiningClass.Name, 'Algorithm');
+    end
+
+    function [row, retain] = taskHistorySlot(Algo, t, budget)
+        % Keep the first batch, the first crossing of each interior FE
+        % threshold and a rolling last batch. SampleResultByFE repeats a
+        % retained batch when it crosses several thresholds in one call.
+        row = Algo.TaskFixedRows(t) + 1;
+        batch = 1;
+        if ~isempty(Algo.TaskBatchIndices{t})
+            batch = Algo.TaskBatchIndices{t}(end) + 1;
+        end
+        Algo.TaskBatchIndices{t}(row) = batch;
+        count = Algo.TaskSampleCount;
+        fe = Algo.TaskFE(t);
+        retain = (count > 1 && batch == 1) || fe >= budget;
+        % Match the order of floating-point operations in SampleResultByFE.
+        gap = double(budget) / count;
+        next = Algo.TaskNextSample(t);
+        while next < count && fe >= next * gap
+            retain = true;
+            next = next + 1;
+        end
+        if retain
+            Algo.TaskFixedRows(t) = row;
+            Algo.TaskNextSample(t) = next;
+        end
+    end
+
     function dispatchEvent(Algo, Prob, event, tasks)
         Algo.onEvent(Prob, event, tasks);
         if isempty(tasks), tasks = 0; end

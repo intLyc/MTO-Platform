@@ -16,12 +16,7 @@ methods
     end
 
     function setTasks(Prob)
-        Tasks(1) = benchmark_CEC20_RWCO(31);
-        Prob.T = 1;
-        Prob.D(1) = Tasks(1).Dim;
-        Prob.Fnc{1} = Tasks(1).Fnc;
-        Prob.Lb{1} = Tasks(1).Lb;
-        Prob.Ub{1} = Tasks(1).Ub;
+        assignBenchmarkTasks(Prob, benchmark_CEC20_RWCO(31));
     end
 end
 end

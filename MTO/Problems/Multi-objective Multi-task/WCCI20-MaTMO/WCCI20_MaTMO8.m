@@ -21,36 +21,14 @@ methods
     end
 
     function Prob = setParameter(Prob, Parameter)
-        T = str2double(Parameter{3});
-        if Prob.T == T
-            Prob.setRunParameter(Parameter(1:2));
-        else
-            Prob.T = T;
-            Prob.maxFE = 500 * 100 * Prob.T;
-            Prob.setRunParameter({Parameter{1}, num2str(Prob.maxFE)});
-        end
+        setTaskCountParameters(Prob, Parameter, 500 * 100);
     end
 
     function setTasks(Prob)
-        if ~isempty(Prob.T)
-            T = Prob.T;
-        else
-            T = Prob.defaultT;
+        if isempty(Prob.T)
             Prob.T = Prob.defaultT;
         end
-        Tasks = benchmark_WCCI20_MaTMO(8, T);
-        Prob.M = [];
-        Prob.D = [];
-        Prob.Fnc = {};
-        Prob.Lb = {};
-        Prob.Ub = {};
-        for t = 1:Prob.T
-            Prob.M(t) = 2;
-            Prob.D(t) = Tasks(t).Dim;
-            Prob.Fnc{t} = Tasks(t).Fnc;
-            Prob.Lb{t} = Tasks(t).Lb;
-            Prob.Ub{t} = Tasks(t).Ub;
-        end
+        resetManyTaskBenchmark(Prob, benchmark_WCCI20_MaTMO(8, Prob.T), 2);
     end
 
     function optimum = getOptimum(Prob)

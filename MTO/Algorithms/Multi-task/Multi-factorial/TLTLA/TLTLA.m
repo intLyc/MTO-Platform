@@ -92,7 +92,7 @@ methods
                     tmp_population.Dec(d) = child_Dec(d);
                     tmp_population = Algo.Evaluation(tmp_population, Prob, t);
                     TMP = [tmp_population, population(parent)];
-                    [~, ~, idx] = min_FP(TMP.Objs, TMP.CVs);
+                    [~, ~, idx] = bestByFeasibility(TMP.Objs, TMP.CVs);
                     if idx == 1
                         population(parent) = tmp_population;
                         break;
@@ -104,7 +104,7 @@ methods
                     tmp_population.Dec(d) = child_Dec(d);
                     tmp_population = Algo.Evaluation(tmp_population, Prob, t);
                     TMP = [tmp_population, population(parent)];
-                    [~, ~, idx] = min_FP([TMP.Obj], [TMP.CV]);
+                    [~, ~, idx] = bestByFeasibility([TMP.Obj], [TMP.CV]);
                     if idx == 1
                         population(parent) = tmp_population;
                         break;
@@ -125,21 +125,21 @@ methods
 
             if (population(p1).MFFactor == population(p2).MFFactor) || rand() < Algo.RMP
                 % crossover
-                [offspring(count).Dec, offspring(count + 1).Dec] = GA_Crossover(population(p1).Dec, population(p2).Dec, Algo.MuC);
+                [offspring(count).Dec, offspring(count + 1).Dec] = simulatedBinaryCrossover(population(p1).Dec, population(p2).Dec, Algo.MuC);
                 % imitation
                 p = [p1, p2];
                 offspring(count).MFFactor = population(p(randi(2))).MFFactor;
                 offspring(count + 1).MFFactor = population(p(randi(2))).MFFactor;
             else
                 % mutation
-                offspring(count).Dec = GA_Mutation(population(p1).Dec, Algo.MuM);
-                offspring(count + 1).Dec = GA_Mutation(population(p2).Dec, Algo.MuM);
+                offspring(count).Dec = polynomialMutation(population(p1).Dec, Algo.MuM);
+                offspring(count + 1).Dec = polynomialMutation(population(p2).Dec, Algo.MuM);
                 % imitation
                 offspring(count).MFFactor = population(p1).MFFactor;
                 offspring(count + 1).MFFactor = population(p2).MFFactor;
             end
             for x = count:count + 1
-                offspring(x).Dec = BoundaryClip(offspring(x).Dec);
+                offspring(x).Dec = clipNormalizedDecisions(offspring(x).Dec);
             end
             count = count + 2;
         end

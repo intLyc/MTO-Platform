@@ -16,33 +16,51 @@ if max(app.TData.Problems(1).M) ~= 2 || min(app.TData.Problems(1).M) ~= 2
     return;
 end
 
-result = IGD(app.TData);
+% Read the final feasible nondominated population directly, even if the
+% problem defines no front, or retains only its final objectives.
+record = app.TData.Results(1,1,1);
+refs = TestTaskReferences(app);
+fronts = MetricReferenceRows(refs,false);
 
-tasks_name = {};
-handles = gobjects(0);
+labels = cell(1,2*numel(refs));
+handles = gobjects(size(labels));
+count = 0;
 color_list = style.ColorOrder;
-for j = 1:size(result.ParetoData.Obj, 1)
+for j = 1:app.TData.Problems(1).T
     color = color_list(mod(j-1, size(color_list, 1))+1, :);
-    if numel(result.ParetoData.Optimum) >= j && ~isempty(result.ParetoData.Optimum{j})
-        optimum = result.ParetoData.Optimum{j};
-        handles(end+1) = scatter(app.TUIAxes, optimum(:, 1), optimum(:, 2), ...
+    if ~isempty(fronts{j})
+        optimum = fronts{j};
+        count = count+1;
+        handles(count) = scatter(app.TUIAxes, optimum(:, 1), optimum(:, 2), ...
             style.ReferencePointSize, 'MarkerEdgeColor', color, 'MarkerFaceColor', color, 'MarkerFaceAlpha', style.PointAlpha);
         hold(app.TUIAxes, 'on');
-        tasks_name{end+1} = ['T', num2str(j), ' Pareto Front'];
+        labels{count} = sprintf('T%d Pareto Front',j);
+    elseif ~isempty(refs(j).HVPoint)
+        point = refs(j).HVPoint;
+        count = count+1;
+        handles(count) = scatter(app.TUIAxes,point(1),point(2),style.PopulationPointSize,color,'x');
+        hold(app.TUIAxes, 'on');
+        [issue,~] = CheckMetricReference('HV_RefPoint',refs(j));
+        if isempty(issue)
+            labels{count} = sprintf('T%d HV point',j);
+        else
+            labels{count} = sprintf('T%d HV point (invalid)',j);
+        end
     end
     % Population visibility must not depend on a reference front being available.
-    population = result.ParetoData.Obj{j, 1, 1};
+    population = NondominatedMetricFront(ReadFeasibleMetricFront(record,j,size(record.CV,2)));
     if ~isempty(population)
-        handles(end+1) = scatter(app.TUIAxes, population(:, 1), population(:, 2), ...
+        count = count+1;
+        handles(count) = scatter(app.TUIAxes, population(:, 1), population(:, 2), ...
             style.PopulationPointSize, 'MarkerEdgeColor', color, 'MarkerFaceColor', color, 'MarkerFaceAlpha', style.PointAlpha);
         hold(app.TUIAxes, 'on');
-        tasks_name{end+1} = ['T', num2str(j), ' Population'];
+        labels{count} = sprintf('T%d Population',j);
     end
 end
 
 xlabel(app.TUIAxes, '$f_1$', 'interpreter', 'latex');
 ylabel(app.TUIAxes, '$f_2$', 'interpreter', 'latex');
-if ~isempty(handles), legend(app.TUIAxes, handles, tasks_name, 'Location', 'best'); end
+if count>0, legend(app.TUIAxes, handles(1:count), labels(1:count), 'Location', 'best'); end
 grid(app.TUIAxes, 'on');
 pbaspect(app.TUIAxes, [1, 1, 1]);
 PlotStyle(app.TUIAxes, 'Test');

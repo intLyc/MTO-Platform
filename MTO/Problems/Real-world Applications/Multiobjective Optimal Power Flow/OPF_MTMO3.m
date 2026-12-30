@@ -1,4 +1,4 @@
-classdef OPF_MTMO3 < Problem
+classdef OPF_MTMO3 < HVPointProblem
 % <Multi-task> <Multi-objective> <Constrained>
 
 % Multi-objective Optimal Power Flow
@@ -32,8 +32,8 @@ classdef OPF_MTMO3 < Problem
 %--------------------------------------------------------------------------
 
 methods
-    function Prob = OPF_MTMO3(name)
-        Prob = Prob@Problem(name);
+    function Prob = OPF_MTMO3(varargin)
+        Prob = Prob@HVPointProblem(varargin{:});
         Prob.maxFE = 1000 * 200;
     end
 
@@ -53,10 +53,9 @@ methods
         Prob.Ub{2} = [100 140 100 550 100 410 1.1 * ones(1, 7) 20 20 20 1.1 * ones(1, 17)];
     end
 
-    function optimum = getOptimum(Prob)
-        % HV reference point, not a true Pareto front. Use HV, not IGD/IGD+.
-        optimum{1} = [1000, 1, 1];
-        optimum{2} = [50000, 5, 1];
+    function points = getRefPoint(~)
+        points{1} = [1000, 1, 1];
+        points{2} = [50000, 5, 1];
     end
 end
 end

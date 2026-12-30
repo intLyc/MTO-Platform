@@ -33,7 +33,7 @@ This short experiment runs in memory and checks one repetition.
 ```matlab
 mto_setup();
 p = struct('Name','CMT1','N',16,'maxFE',384);
-D = mto_run({'MFEA','MFDE'},p,'Reps',3,'Global_Seed',2333,'Save_Dec',true);
+D = mto_run({'MFEA','MFDE'},p,'Reps',3,'GlobalSeed',2333,'SaveDec',true);
 T = mto_table(mto_metric(D,'Obj'),'Show','Mean&Std');
 disp(T.DisplayData);
 check = mto_replay(D,'Algorithms','MFEA','Reps',1);
@@ -43,6 +43,7 @@ disp(check.Matched);
 - **LLM agents** can call `mto_agent()` to discover the interface. [Run a JSON experiment and analysis](./Doc/Agent.md).
 - **External applications** can pass functions, bounds and constraints directly to [`mto_solve`](./Doc/Applications.md). Use `mto_evaluate` to call benchmarks from your own solver.
 - **Existing experiments** can be inspected, combined and analyzed without rerunning them. [Check source metadata and replay conditions](./Doc/Reproducibility.md).
+- **Custom extensions** can keep their 1.x entry points. Solvers that index past generations must [enable full history](./Doc/Migration-1x.md#access-earlier-generations). See the [migration guide](./Doc/Migration-1x.md) and [multi-objective reference settings](./Doc/References.md).
 
 ### 📄 Documents
 
@@ -120,12 +121,13 @@ In order to enhance reproducibility and avoid unnecessary repeated experiments, 
 **Reproducible experiments and data compatibility**
 
 - New runs can record parameters, seeds, evaluation counts at each checkpoint and code versions. [Inspect and replay](./Doc/Reproducibility.md) selected runs to compare objectives, constraint violations and saved decisions.
-- [Merge and split](./Doc/Command-Line.md#combine-runs-across-versions) historical and new `MTOData` by problem, algorithm or repetition. MToP aligns matching configurations, keeps unmatched runs in separate groups and tracks available decisions through repeated splits and merges.
+- [Merge and split](./Doc/Command-Line.md#combine-runs-across-versions) historical and new `MTOData` by problem, algorithm or repetition. MToP aligns matching configurations, keeps unmatched runs in separate groups and preserves decisions, absolute scores such as `HV_RefPoint` and available plots through repeated splits and merges.
 - Seeded serial and parallel runs now use Threefry. The same seed can yield different results across releases. See [changes affecting earlier results](./Doc/Reproducibility.md#changes-affecting-earlier-results).
 
 **Command line, GUI and analysis**
 
-- The [MATLAB API](./Doc/Command-Line.md) provides GUI-style plots, statistical tests, tables and batch exports. Existing `mto(...)` and `MTO_CMD(...)` calls remain available.
+- The [MATLAB API](./Doc/Command-Line.md) provides GUI-style plots, statistical tests, tables and batch exports. [Run options](./Doc/Command-Line.md#run-options) such as `Parallel` and `GlobalSeed` work alongside existing `mto(...)` and `MTO_CMD(...)` calls.
+- [Check reference fronts and HV points](./Doc/References.md) with `mto_reference`. The GUI, MATLAB API and agents require a known front for IGD and support task-specific fixed HV points for new and archived experiments.
 - Filter algorithms by year, combine task filters and stop paused runs in the GUI. Both interfaces support [Holm corrections](./MTO/Shared/Statistics/README.md) for Wilcoxon and Friedman comparisons and exact four-objective hypervolume.
 
 **New algorithms and benchmarks**
@@ -135,7 +137,8 @@ In order to enhance reproducibility and avoid unnecessary repeated experiments, 
 
 **Performance and fixes**
 
-- Reduced startup, checkpoint and saving overhead. Fixed parameter assignment, training function conflicts, small-population indexing and CMO-LKT mutation. Native benchmarks now locate data when called from other working directories.
+- Reduced startup and checkpoint memory overhead. Large experiment files switch automatically to MAT v7.3. Native benchmarks locate data from other working directories. The [migration table](./Doc/Migration-1x.md#shared-functions) lists replacements for deprecated [1.x helpers](./MTO/Compatibility/).
+- Fixed parameter handling, training function conflicts, small-population indexing and CMO-LKT mutation. Corrected constraint learning, CEC17-CSO batch evaluations and [sensor coverage HV points](./Doc/References.md#sensor-coverage-problems). Check [which experiments need a new run](./Doc/Reproducibility.md#changes-affecting-earlier-results) before comparing releases.
 
 ## Release Highlights of MToP v1.11
 

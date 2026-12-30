@@ -35,7 +35,7 @@ classdef LMOCSO < Algorithm
 methods
     function run(Algo, Prob)
         for t = 1:Prob.T
-            [V{t}, N{t}] = UniformPoint(Prob.N, Prob.M(t));
+            [V{t}, N{t}] = generateUniformPoints(Prob.N, Prob.M(t));
             population{t} = Initialization_One(Algo, Prob, t, Individual_PSO, N{t});
             archive{t} = population{t};
             population{t} = Algo.EnvironmentalSelection(population{t}, V{t}, (Algo.FE / Prob.maxFE)^2);
@@ -95,15 +95,15 @@ methods
 
         offspring = [off_loser, winner];
         for i = 1:length(offspring)
-            offspring(i).Dec = GA_Mutation(offspring(i).Dec, 20);
-            offspring(i).Dec = BoundaryClip(offspring(i).Dec);
+            offspring(i).Dec = polynomialMutation(offspring(i).Dec, 20);
+            offspring(i).Dec = clipNormalizedDecisions(offspring(i).Dec);
         end
     end
 
     function population = EnvironmentalSelection(Algo, population, V, theta)
         % The environmental selection of LMOCSO
 
-        population = population(NDSort(population.Objs, 1) == 1);
+        population = population(sortNondominated(population.Objs, 1) == 1);
         PopObj = population.Objs;
         [N, M] = size(PopObj);
         NV = size(V, 1);

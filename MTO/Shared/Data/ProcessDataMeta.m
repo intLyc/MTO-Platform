@@ -107,7 +107,7 @@ if ~mapped && ~isfield(meta,'Sources') && isfield(meta,'SchemaVersion') && ...
     % Record the original axes on the first split. Sibling parts then point
     % back to one replayable experiment, even after reordering or saving.
     shape = resultShape(source);
-    aligned = {'History','UnalignedDec','PartialDec','MetricCache'};
+    aligned = {'History','UnalignedDec','PartialDec','PartialMetrics','MetricCache'};
     leaf.Meta = rmfield(meta,intersect(fieldnames(meta),aligned));
     leaf.Shape = shape;
     leaf.Fields = extensions(source);
@@ -272,10 +272,13 @@ for i = 1:numel(inputs)
     if isfield(source, 'Meta')
         leaf.Meta = source.Meta;
         if isstruct(source.Meta) && isscalar(source.Meta)
-            % Partial histories are concatenated once alongside Results.
+            % Partial scores and decisions follow their own record axes.
+            if isfield(source.Meta,'PartialMetrics')
+                leaf.Meta = rmfield(leaf.Meta,'PartialMetrics');
+            end
             if isfield(source.Meta,'PartialDec') && isstruct(source.Meta.PartialDec) && ...
                     all(isfield(source.Meta.PartialDec,{'Position','Value','Unaligned'}))
-                leaf.Meta = rmfield(source.Meta,'PartialDec');
+                leaf.Meta = rmfield(leaf.Meta,'PartialDec');
             end
         end
     end
@@ -285,7 +288,7 @@ for i = 1:numel(inputs)
     [axes{:,i}] = ndgrid(uint32(1:leaf.Shape(1)),uint32(1:leaf.Shape(2)),uint32(1:leaf.Shape(3)));
 end
 meta = commonFields(metas, {'Sources','SourceIndex','SourceAxes','History','UnalignedDec', ...
-    'PartialDec','Random','Experiment','Processing'});
+    'PartialDec','PartialMetrics','Random','Experiment','Processing'});
 meta.Sources = sources(1:n);
 meta.SourceIndex = cat(dimension, indices{:});
 for k = 1:3

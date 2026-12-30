@@ -59,7 +59,7 @@ methods
 
     function optimum = getOptimum(Prob)
         N = 10000; M = Prob.M(1);
-        optimum{1} = UniformPoint(N, M) / 2;
+        optimum{1} = generateUniformPoints(N, M) / 2;
     end
 end
 end

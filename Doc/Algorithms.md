@@ -2,14 +2,16 @@
 
 [← README](../README.md) · [Problems](Problems.md) · [Metrics](Metrics.md)
 
-**144 algorithms · 7 categories**
+**145 algorithms · 7 categories**
+
+Use `mto_list('Algorithms')` to query the installed catalog. The source links show the MATLAB class names. An algorithm can appear in several categories and counts once in the total. Stream algorithms have their own category.
 
 ## Contents
 
 | Category | Algorithms |
 | :-- | --: |
 | [Single-objective multitask optimization](#single-objective-multitask-optimization) | 40 |
-| [Single-objective many-task optimization](#single-objective-many-task-optimization) | 21 |
+| [Single-objective many-task optimization](#single-objective-many-task-optimization) | 22 |
 | [Single-objective stream-task optimization](#single-objective-stream-task-optimization) | 13 |
 | [Single-objective single-task optimization](#single-objective-single-task-optimization) | 42 |
 | [Multiobjective multitask optimization](#multiobjective-multitask-optimization) | 20 |
@@ -1112,6 +1114,31 @@
 </thead>
 <tbody>
 <tr>
+<td>2027</td>
+<td><a href="../MTO/Algorithms/Multi-task/Many-task/GemNES/GemNES.m"><code>GemNES</code></a> (ICLR)</td>
+<td>Multipopulation</td>
+<td>many-task · unconstrained</td>
+<td>Learns task-specific search parameters and combines aligned natural gradients across tasks.</td>
+<td><a href="https://openreview.net/forum?id=aMg25b6WKq" title="Consensus Accelerates Evolution: Black-Box Many-Task Optimization via Information-Geometric Consensus">Link</a></td>
+<td>
+<details>
+<summary>BibTeX</summary>
+
+```bibtex
+@inproceedings{Li2027GemNES,
+  title      = {Consensus Accelerates Evolution: Black-Box Many-Task Optimization via Information-Geometric Consensus},
+  author     = {Li, Yanchi and Liu, Jiao and Gong, Wenyin and Gu, Qiong and Han, Honggui and Ong, Yew-Soon},
+  booktitle  = {International Conference on Learning Representations},
+  year       = {2027},
+  note       = {Accepted},
+  url        = {https://openreview.net/forum?id=aMg25b6WKq},
+}
+```
+
+</details>
+</td>
+</tr>
+<tr>
 <td>2026</td>
 <td><a href="../MTO/Algorithms/Multi-task/Many-task/MES-RET/MES_RET.m"><code>MES_RET</code></a> (ICML)</td>
 <td>Multipopulation</td>
@@ -2054,6 +2081,8 @@
 [↑ Contents](#contents)
 
 ## Single-objective single-task optimization
+
+† For `DE` and `GA`, the table shows the reference year. Use `mto_list('Algorithms','Year','Unknown Year')` to find these classes by their source labels.
 
 <table>
 <thead>

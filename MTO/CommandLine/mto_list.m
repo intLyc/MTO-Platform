@@ -5,6 +5,7 @@ function entries = mto_list(kind, varargin)
 %   uses the GUI filters. Stream, Constrained and Competitive default to false
 %   when filtering algorithms/problems. Year can also be used on its own.
 %   mto_list('Metrics','Objective','Multi-objective') selects by labels.
+session = mto_session('path'); %#ok<NASGU>
 kind = validatestring(kind, {'Algorithms','Problems','Metrics'});
 p = inputParser;
 p.PartialMatching = false;

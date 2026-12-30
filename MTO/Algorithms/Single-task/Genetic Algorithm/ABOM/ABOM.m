@@ -59,7 +59,7 @@ methods
 
         % ABOM is population based: MToP initializes/evaluates each task and
         % remains authoritative for objective values and constraint handling.
-        population = Initialization(Algo, Prob, Individual, N);
+        population = initializePopulations(Algo, Prob, Individual, N);
         runner = cell(1, Prob.T);
         lowerBound = cell(1, Prob.T);
         taskRange = cell(1, Prob.T);
@@ -126,7 +126,7 @@ methods
                 % This is the same population-level elitist selection pattern
                 % used by GA/DE in MToP. It also preserves MToP's lexicographic
                 % constraint handling for ABOM.
-                population{t} = Selection_Elit(population{t}, offspring);
+                population{t} = selectEliteSurvivors(population{t}, offspring);
                 selectedDec = population{t}.Decs;
                 selectedDec = selectedDec(:, 1:Prob.D(t));
                 selectedNative = selectedDec .* taskRange{t} + lowerBound{t};

@@ -116,7 +116,7 @@ methods (Access = protected)
                 % Fit the mapping from current populations in original coordinates, then normalize.
                 x = x .* (Prob.Ub{t} - Prob.Lb{t}) + Prob.Lb{t};
                 y = y .* (Prob.Ub{k} - Prob.Lb{k}) + Prob.Lb{k};
-                z = AEMEA_mDA(x, y, y(1:count, :));
+                z = mapEliteDecisions(x, y, y(1:count, :));
                 z = (z - Prob.Lb{t}) ./ (Prob.Ub{t} - Prob.Lb{t});
                 for i = 1:size(z, 1)
                     c = Individual(); c.Dec = [z(i, :), rand(1, max(Prob.D) - Prob.D(t))];
@@ -129,10 +129,10 @@ methods (Access = protected)
         function acceptBatch(Algo, Prob, t, batch, context) %#ok<INUSD>
             % Match the author code: elitist selection for GA and pairwise selection for DE.
             if strcmp(context.Operator, 'GA')
-                Algo.Population{t} = Selection_Elit(Algo.Population{t}, batch);
+                Algo.Population{t} = selectEliteSurvivors(Algo.Population{t}, batch);
             else
                 n = numel(batch);
-                Algo.Population{t}(1:n) = Selection_Tournament(Algo.Population{t}(1:n), batch);
+                Algo.Population{t}(1:n) = replacePairwise(Algo.Population{t}(1:n), batch);
             end
         end
     end
@@ -147,10 +147,10 @@ methods (Access = protected)
                 offspring(count) = population(p1);
                 offspring(count + 1) = population(p2);
 
-                [offspring(count).Dec, offspring(count + 1).Dec] = GA_Crossover(population(p1).Dec, population(p2).Dec, Algo.GA_MuC);
+                [offspring(count).Dec, offspring(count + 1).Dec] = simulatedBinaryCrossover(population(p1).Dec, population(p2).Dec, Algo.GA_MuC);
 
-                offspring(count).Dec = GA_Mutation(offspring(count).Dec, Algo.GA_MuM);
-                offspring(count + 1).Dec = GA_Mutation(offspring(count + 1).Dec, Algo.GA_MuM);
+                offspring(count).Dec = polynomialMutation(offspring(count).Dec, Algo.GA_MuM);
+                offspring(count + 1).Dec = polynomialMutation(offspring(count + 1).Dec, Algo.GA_MuM);
 
                 for x = count:count + 1
                     offspring(x).Dec(offspring(x).Dec > 1) = 1;
@@ -167,7 +167,7 @@ methods (Access = protected)
                 A(A == i) = []; x1 = A(1); x2 = A(2); x3 = A(3);
 
                 offspring(i).Dec = population(x1).Dec + Algo.DE_F * (population(x2).Dec - population(x3).Dec);
-                offspring(i).Dec = DE_Crossover(offspring(i).Dec, population(i).Dec, Algo.DE_CR);
+                offspring(i).Dec = binomialCrossover(offspring(i).Dec, population(i).Dec, Algo.DE_CR);
 
                 offspring(i).Dec(offspring(i).Dec > 1) = 1;
                 offspring(i).Dec(offspring(i).Dec < 0) = 0;

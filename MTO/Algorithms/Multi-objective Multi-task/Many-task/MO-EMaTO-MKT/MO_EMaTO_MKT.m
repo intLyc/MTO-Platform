@@ -53,21 +53,26 @@ methods
 
     function run(Algo, Prob)
         % Initialization
-        population = Initialization(Algo, Prob, Individual_MKT);
+        population = initializePopulations(Algo, Prob, Individual_MKT);
         for t = 1:Prob.T
             rank = NSGA2Sort(population{t});
             population{t} = population{t}(rank);
         end
 
+        % Adaptive mating uses only the three latest objective summaries.
+        recent = zeros(3, Prob.T);
         while Algo.notTerminated(Prob, population)
-            % AMP
+            recent(3:-1:2, :) = recent(2:-1:1, :);
+            for t = 1:Prob.T
+                recent(1, t) = mean(sqrt(sum(Algo.Result(t, end).Obj.^2, 2)));
+            end
             if Algo.Gen < 4
                 AMP(1:Prob.T) = Algo.AMP0;
             else
                 for t = 1:Prob.T
-                    x1 = mean(sqrt(sum(Algo.Result(t, Algo.Gen - 1).Obj.^2, 2)));
-                    x2 = mean(sqrt(sum(Algo.Result(t, Algo.Gen - 2).Obj.^2, 2)));
-                    x3 = mean(sqrt(sum(Algo.Result(t, Algo.Gen - 3).Obj.^2, 2)));
+                    x1 = recent(1, t);
+                    x2 = recent(2, t);
+                    x3 = recent(3, t);
                     temp1 = x2 - x1;
                     temp2 = x3 - x2;
                     AMP(t) = temp1 ./ (temp1 + temp2);
@@ -111,9 +116,9 @@ methods
                 offspring{t}(count + 1) = population{t}(p2);
 
                 if rand() < AMP(t)
-                    [offspring{t}(count).Dec, offspring{t}(count + 1).Dec] = GA_Crossover(population{t}(p1).Dec, population{t}(p2).Dec, Algo.MuC);
-                    offspring{t}(count).Dec = GA_Mutation(offspring{t}(count).Dec, Algo.MuM);
-                    offspring{t}(count + 1).Dec = GA_Mutation(offspring{t}(count + 1).Dec, Algo.MuM);
+                    [offspring{t}(count).Dec, offspring{t}(count + 1).Dec] = simulatedBinaryCrossover(population{t}(p1).Dec, population{t}(p2).Dec, Algo.MuC);
+                    offspring{t}(count).Dec = polynomialMutation(offspring{t}(count).Dec, Algo.MuM);
+                    offspring{t}(count + 1).Dec = polynomialMutation(offspring{t}(count + 1).Dec, Algo.MuM);
                 else
                     % Knowledge Tansfer
                     current_mean = cluster_model(t).Nich_mean(population{t}(p1).ClusterNum, :);
@@ -123,7 +128,7 @@ methods
                 end
 
                 for x = count:count + 1
-                    offspring{t}(x).Dec = BoundaryClip(offspring{t}(x).Dec);
+                    offspring{t}(x).Dec = clipNormalizedDecisions(offspring{t}(x).Dec);
                 end
                 count = count + 2;
             end

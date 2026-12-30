@@ -275,7 +275,7 @@ Feasible = find(all(CV <= 0, 2));
 if isempty(Feasible)
     Best = [];
 else
-    Best = NDSort(Obj(Feasible, :), 1) == 1;
+    Best = sortNondominated(Obj(Feasible, :), 1) == 1;
 end
 end
 

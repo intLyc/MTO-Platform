@@ -40,7 +40,7 @@ methods
 
     function run(Algo, Prob)
         % Initialization
-        population = Initialization(Algo, Prob, Individual);
+        population = initializePopulations(Algo, Prob, Individual);
 
         while Algo.notTerminated(Prob, population)
             for t = 1:Prob.T
@@ -80,10 +80,10 @@ methods
                     offspring(i).Dec = QF * Algo.Best{t}.Dec - (G1 * population(i).Dec * rand()) - G2 .* Algo.Levy(max(Prob.D)) + rand() * G1;
                 end
             end
-            offspring(i).Dec = BoundaryClip(offspring(i).Dec);
+            offspring(i).Dec = clipNormalizedDecisions(offspring(i).Dec);
 
             offspring(i) = Algo.Evaluation(offspring(i), Prob, t);
-            population(i) = Selection_Tournament(population(i), offspring(i));
+            population(i) = replacePairwise(population(i), offspring(i));
         end
     end
 

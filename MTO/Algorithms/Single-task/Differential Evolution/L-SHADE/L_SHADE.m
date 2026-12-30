@@ -80,7 +80,7 @@ methods
                 % Evaluation
                 offspring = Algo.Evaluation(offspring, Prob, t);
                 % Selection
-                [~, replace] = Selection_Tournament(population{t}, offspring);
+                [~, replace] = replacePairwise(population{t}, offspring);
 
                 % Calculate SF SCR
                 SF = [population{t}(replace).F];
@@ -118,33 +118,7 @@ methods
     end
 
     function offspring = Generation(Algo, population, union)
-        % get top 100p% individuals
-        [~, rank] = sortrows([population.CVs, population.Objs], [1, 2]);
-        pop_pbest = rank(1:max(round(Algo.P * length(population)), 1));
-
-        for i = 1:length(population)
-            offspring(i) = population(i);
-
-            pbest = pop_pbest(randi(length(pop_pbest)));
-            x1 = randi(length(population));
-            while x1 == i || x1 == pbest
-                x1 = randi(length(population));
-            end
-            x2 = randi(length(union));
-            while x2 == i || x2 == x1 || x2 == pbest
-                x2 = randi(length(union));
-            end
-
-            offspring(i).Dec = population(i).Dec + ...
-                population(i).F * (population(pbest).Dec - population(i).Dec) + ...
-                population(i).F * (population(x1).Dec - union(x2).Dec);
-            offspring(i).Dec = DE_Crossover(offspring(i).Dec, population(i).Dec, population(i).CR);
-
-            % offspring(i).Dec(offspring(i).Dec > 1) = 1;
-            % offspring(i).Dec(offspring(i).Dec < 0) = 0;
-
-            offspring(i).Dec = BoundaryMidpoint(offspring(i).Dec, population(i).Dec);
-        end
+        offspring = generatePBestOffspring(Algo, population, union);
     end
 end
 end

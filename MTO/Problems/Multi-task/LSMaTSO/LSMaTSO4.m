@@ -34,28 +34,18 @@ methods
     end
 
     function Prob = setParameter(Prob, Parameter)
-        T = str2double(Parameter{3});
-        if Prob.T == T
-            Prob.setRunParameter(Parameter(1:2));
-        else
-            Prob.T = T;
-            Prob.maxFE = 500 * mean(Prob.D) * Prob.T;
-            Prob.setRunParameter({Parameter{1}, num2str(Prob.maxFE)});
-        end
+        setTaskCountParameters(Prob, Parameter, 500 * mean(Prob.D));
     end
 
     function setTasks(Prob)
-        if ~isempty(Prob.T)
-            T = Prob.T;
-        else
-            T = Prob.defaultT;
-            Prob.T = T;
+        if isempty(Prob.T)
+            Prob.T = Prob.defaultT;
         end
-        Tasks = benchmark_LSMaTSO(4, T);
-        Prob.D = [Tasks.Dim];
-        Prob.Fnc = {Tasks.Fnc};
-        Prob.Lb = {Tasks.Lb};
-        Prob.Ub = {Tasks.Ub};
+        tasks = benchmark_LSMaTSO(4, Prob.T);
+        Prob.D = [tasks.Dim];
+        Prob.Fnc = {tasks.Fnc};
+        Prob.Lb = {tasks.Lb};
+        Prob.Ub = {tasks.Ub};
     end
 end
 end

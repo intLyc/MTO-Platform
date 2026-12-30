@@ -1,6 +1,6 @@
 # Using MToP in another project
 
-Add the absolute `MTO/CommandLine` directory to call the solver from an application. The new execution functions restore the caller's folder, MATLAB path and random stream on return, including on errors. They run in memory by default. For the complete analysis API, add the `MTO` directory and call `mto_setup` once.
+Add the absolute `MTO/CommandLine` directory to call the solver from an application. The new execution functions restore the caller's folder, MATLAB path and random stream on return, including on errors. They run in memory by default. The same path supports discovery and analysis. For repeated calls, add the `MTO` directory and call `mto_setup` once.
 
 ## Solve a bounded problem
 
@@ -11,7 +11,7 @@ limit = @(X) sum(X,2)-1;
 lb = -ones(1,5);
 ub = ones(1,5);
 [x,f,info] = mto_solve('DE',cost,lb,ub,'Constraint',limit, ...
-    'N',20,'maxFE',1000,'Global_Seed',2333);
+    'N',20,'maxFE',1000,'GlobalSeed',2333);
 disp(info.Feasible);
 disp(info.FE);
 ```
@@ -21,12 +21,12 @@ The callback receives **real decision rows**. An N-by-D input returns N-by-M obj
 ```matlab
 twoCosts = @(X) [sum(X.^2,2), sum((X-1).^2,2)];
 [X,F,info] = mto_solve('NSGA_II',twoCosts,lb,ub,'M',2, ...
-    'N',40,'maxFE',2000,'Results_Num',10);
+    'N',40,'maxFE',2000,'ResultsNum',10);
 ```
 
 For one objective the solver returns its recorded best, which may be infeasible. For multiple objectives it returns feasible nondominated rows from the final population, possibly empty. `info.FinalPopulation` includes X, F and CV for each task. For single-objective runs it contains the recorded best. `info.History` contains the sampled Obj, CV and Dec in the native command-line layout and their recorded checkpoint information. The actual evaluation count `info.FE` can exceed maxFE at an iteration boundary.
 
-Use a catalog name or a structure such as `struct('Name','DE','Parameters',struct('F',0.6,'CR',0.9))`. The standalone solver performs one repetition, saves decisions and accepts Global_Seed, Results_Num, Verbose, Save_Name and Overwrite. To adjust an already constructed Problem, configure that object first.
+For the accepted keys, text choices and aliases, inspect `mto_info('DE','Algorithms').ParameterSchema`. Use a catalog name or a structure such as `struct('Name','DE','Parameters',struct('F',0.6,'CR',0.9))`. The standalone solver performs one repetition, saves decisions and accepts GlobalSeed, ResultsNum, Verbose, SaveName and Overwrite. To adjust an already constructed Problem, configure that object first.
 
 ## Run multiple tasks or compare algorithms
 
@@ -38,13 +38,15 @@ P = Application();
 disp(X{2});
 
 A = struct('Name','MFEA','Parameters',struct('RMP',0.2));
-D = mto_run({A,'MFDE','DE'},P,'Reps',3,'Results_Num',7, ...
-    'Global_Seed',2333,'Save_Dec',true);
+D = mto_run({A,'MFDE','DE'},P,'Reps',3,'ResultsNum',7, ...
+    'GlobalSeed',2333,'SaveDec',true);
 ```
 
 With multiple tasks, X and F have one cell per task, trimmed to its actual dimension. Existing Algorithm and Problem objects remain handle objects. Runs can update their internal state. Rebuild them from a factory when independent state is needed. The platform cannot restore side effects of arbitrary callbacks, external simulators or worker sessions.
 
-`mto_run` also accepts arrays of catalog specifications. Call `mto_validate` to check the same configuration before running. Supply `Save_Name` to persist the data. For multi-objective applications, give each task an Optimum reference matrix for IGD, IGD+ and reference-point HV. Pooled HV can run without a known optimum. See [analysis and export](Command-Line.md).
+`mto_run` also accepts arrays of catalog specifications. Call `mto_validate` to check the same configuration before running. Supply `SaveName` to persist the data. See [analysis and export](Command-Line.md).
+
+For multi-objective tasks, declare a verified `Reference.Front` for IGD and IGD+ or a separate `Reference.HVPoint` for fixed-point HV. You can provide both. The legacy `Optimum` input remains available. Without a known front, populations, pooled HV and Spread still work. Pass `'Reference',P` to `mto_metric` or `mto_report` for a live problem. New MAT archives carry the settings required for analysis. Use `plan.Reference` from `mto_run` or `info.Reference` from `mto_solve` to inspect or reuse them. See the [complete example](References.md#declare-a-front).
 
 ## Register an application for JSON
 
@@ -83,4 +85,4 @@ S = mto_stats(R,'Test','Wilcoxon Signed-rank');
 mto_export(T,'Comparison.csv');
 ```
 
-The general MATLAB utilities also remain callable after setup. See [nondominated sorting](../MTO/Algorithms/Utils/Multi-objective/NDSort.m), [constraint-aware selection](../MTO/Algorithms/Utils/Constrained/min_FP.m), [boundary handling](../MTO/Algorithms/Utils/Boundary/README.md), [GA crossover](../MTO/Algorithms/Utils/Operator/GA_Crossover.m), [mutation](../MTO/Algorithms/Utils/Operator/GA_Mutation.m) and [DE crossover](../MTO/Algorithms/Utils/Operator/DE_Crossover.m). Check the expected representation of each operator before applying it to real decision vectors.
+The general MATLAB utilities also remain callable after setup. See [nondominated sorting](../MTO/Shared/Multi-objective/sortNondominated.m), [constraint-aware selection](../MTO/Algorithms/Utils/Constrained/bestByFeasibility.m), [boundary handling](../MTO/Algorithms/Utils/Boundary/README.md), [GA crossover](../MTO/Algorithms/Utils/Operator/simulatedBinaryCrossover.m), [mutation](../MTO/Algorithms/Utils/Operator/polynomialMutation.m) and [DE crossover](../MTO/Algorithms/Utils/Operator/binomialCrossover.m). Check the expected representation of each operator before applying it to real decision vectors.

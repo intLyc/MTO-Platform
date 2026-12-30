@@ -38,8 +38,8 @@ end
 
 methods
 
-    function Prob = MGA_GTOP(name)
-        Prob = Prob@Problem(name);
+    function Prob = MGA_GTOP(varargin)
+        Prob = Prob@Problem(varargin{:});
         Prob.maxFE = Prob.Ntask * Prob.N * Prob.Gen;
     end
 

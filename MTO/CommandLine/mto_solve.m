@@ -1,11 +1,15 @@
 function [X, F, info] = mto_solve(algorithm, source, varargin)
 %MTO_SOLVE Optimize a function, task array, Problem object or benchmark.
 %   [x,f,info] = mto_solve('DE',@(X)sum(X.^2,2),[-1 -1],[1 1],'maxFE',500);
-%   [X,F,info] = mto_solve('MFEA',tasks,'N',20,'Global_Seed',1);
+%   [X,F,info] = mto_solve('MFEA',tasks,'N',20,'GlobalSeed',1);
 %   [X,F,info] = mto_solve('NSGA_II',cost,lb,ub,'M',2);
+%   GlobalSeed, ResultsNum and SaveName also accept Global_Seed, Results_Num
+%   and Save_Name. A solve always retains decisions and run metadata.
 %   One solve returns real decisions. Multiple tasks return one cell each.
 %   Multi-objective outputs contain feasible nondominated rows. For a
 %   single objective check info.Feasible before using an infeasible best.
+%   info.Warnings lists planning and solver diagnostics. Multi-objective
+%   solves also return the task references used for analysis in info.Reference.
 session = mto_session(); %#ok<NASGU>
 bounds = {};
 if isa(source,'function_handle')
@@ -14,6 +18,7 @@ if isa(source,'function_handle')
     varargin(1:2) = [];
 end
 if mod(numel(varargin),2) ~= 0, error('MToP:Options','Expected name-value pairs.'); end
+varargin = mto_run_options(varargin, mto_run_aliases({'Global_Seed','Results_Num','Save_Name'}));
 keys = varargin(1:2:end);
 if ~all(cellfun(@(s)ischar(s) && isrow(s) || isStringScalar(s),keys))
     error('MToP:Options','Use text option names.');
@@ -45,6 +50,7 @@ info.History.CV = record.CV;
 info.History.Dec = record.Dec;
 info.Meta = data.Meta;
 info.Warnings = plan.Warnings;
+if isfield(plan,'Reference'), info.Reference = plan.Reference; end
 info.Feasible = false(1,problem.T);
 for t = 1:problem.T
     d = problem.D(t);
@@ -57,7 +63,7 @@ for t = 1:problem.T
             f = f(1:n,:); x = x(1:n,:); cv = cv(1:n);
         end
         keep = cv <= 0 & all(isfinite(f),2);
-        if any(keep), keep(keep) = NDSort(f(keep,:),1) == 1; end
+        if any(keep), keep(keep) = sortNondominated(f(keep,:),1) == 1; end
         X{t} = x(keep,:);
         F{t} = f(keep,:);
     else

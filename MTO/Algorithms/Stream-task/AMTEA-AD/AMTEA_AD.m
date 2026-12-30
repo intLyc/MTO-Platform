@@ -106,7 +106,7 @@ methods (Access = protected)
         end
     end
     function acceptBatch(Algo, Prob, t, batch, context) %#ok<INUSD>
-        [Algo.Population{t}, rank] = Selection_Elit(Algo.Population{t}, batch);
+        [Algo.Population{t}, rank] = selectEliteSurvivors(Algo.Population{t}, batch);
         % Use only evaluated transfer candidates when the budget truncates a batch.
         count = max(0, numel(batch) - context.Normal);
         if count > 0
@@ -125,10 +125,10 @@ methods
             offspring(count) = population(p1);
             offspring(count + 1) = population(p2);
 
-            [offspring(count).Dec, offspring(count + 1).Dec] = GA_Crossover(population(p1).Dec, population(p2).Dec, Algo.MuC);
+            [offspring(count).Dec, offspring(count + 1).Dec] = simulatedBinaryCrossover(population(p1).Dec, population(p2).Dec, Algo.MuC);
 
-            offspring(count).Dec = GA_Mutation(offspring(count).Dec, Algo.MuM);
-            offspring(count + 1).Dec = GA_Mutation(offspring(count + 1).Dec, Algo.MuM);
+            offspring(count).Dec = polynomialMutation(offspring(count).Dec, Algo.MuM);
+            offspring(count + 1).Dec = polynomialMutation(offspring(count + 1).Dec, Algo.MuM);
 
             swap_indicator = (rand(1, length(population(p1).Dec)) < 0.5);
             temp = offspring(count).Dec(swap_indicator);

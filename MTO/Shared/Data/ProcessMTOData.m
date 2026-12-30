@@ -33,6 +33,9 @@ for i = 1:numel(sources)
 end
 switch operation
     case 'merge'
+        if numel(sources) > 1
+            sources = cellfun(@recoverArchivedPoints,sources,'UniformOutput',false);
+        end
         groups = PlanMTODataMerge(sources, argument);
         blocks = cell(1,numel(groups));
         downsampled = false;
@@ -63,7 +66,7 @@ switch operation
                 % A limit at least as large as every history keeps the raw
                 % arrays and FE coordinates untouched, without padding.
                 if preserveHistory, low = high; end
-                blocks{k} = mergeData(parts,argument,low,masks);
+                blocks{k} = mergeData(parts,argument,low,masks,preserveHistory);
                 downsampled = downsampled || high > low;
                 dropped = dropped || (~isfield(blocks{k}.Results,'Dec') && ...
                     any(cellfun(@(d)isfield(d.Results,'Dec'),parts)));
@@ -71,6 +74,10 @@ switch operation
             groups(k).Shape = [numel(blocks{k}.Problems),numel(blocks{k}.Algorithms),blocks{k}.Reps];
         end
         if isscalar(blocks), output = blocks{1}; else, output = blocks; end
+    case 'selectproblems'
+        % Reports use the same aligned metadata and cache slices as Split.
+        validateattributes(argument,{'numeric'},{'vector','integer','>=',1,'<=',numel(input.Problems)});
+        output = selectData(input,1,argument);
     case 'split'
         validateattributes(argument, {'numeric'}, {'scalar', 'integer', '>=', 1, '<=', 3});
         output = cell(1,size(input.Results,argument));
@@ -128,6 +135,9 @@ switch dimension
     case 3, data.Reps = numel(index);
 end
 data = ProcessDataMeta({input},data,'split',dimension,index);
+if hasMixedSensorHV(input)
+    data = setSensorHistory(data,input.Meta.LegacySensorHV(indices{:}));
+end
 data = restoreDecisions(data);
 data = ProcessDataMetrics({input},data,'split',dimension,index);
 end
@@ -203,7 +213,7 @@ end
 data.Meta = rmfield(data.Meta,'PartialDec');
 end
 
-function data = mergeData(inputs, dimension, count, unaligned)
+function data = mergeData(inputs, dimension, count, unaligned, preserveHistory)
 % Apply the history limit independently to each repetition.
 saveDec = all(cellfun(@(data) isfield(data.Results, 'Dec'), inputs));
 mixed = ~saveDec && any(cellfun(@(d) isfield(d.Results,'Dec') || hasPartialDec(d), inputs));
@@ -242,10 +252,82 @@ switch dimension
         end
 end
 data = ProcessDataMeta(inputs, data, 'merge', dimension, count);
+if any(cellfun(@hasMixedSensorHV,inputs)) || (dimension ~= 1 && ~isempty(sensorIndices(data)))
+    [masks,current] = cellfun(@sensorHistory,inputs,'UniformOutput',false);
+    mask = cat(dimension,masks{:});
+    % Missing settings are not evidence of a corrected reference.
+    if dimension ~= 1, mask = mask & any(cat(2,current{:}),2); end
+    data = setSensorHistory(data,mask);
+end
 if mixed, data.Meta.PartialDec = cat(dimension, decisions{:}); end
 data = keepDecisionLayout(data, cat(dimension, unaligned{:}));
+% A legacy metric may have an independently sampled history.
+if preserveHistory, count = Inf; end
 data = ProcessDataMetrics(inputs, data, 'merge', dimension, count);
 ValidateMTOData(data);
+end
+
+function indices = sensorIndices(data)
+indices = [];
+if ~isfield(data.Problems,'Name'), return; end
+names = {data.Problems.Name};
+indices = find(strcmpi(names,'MOSCP') | strcmpi(names,'MOSCP2'));
+end
+
+function data = recoverArchivedPoints(data)
+% Resolve each source before grouping, while its task labels and caches
+% still agree. Only fill absent task slots in the working copy.
+if (~isfield(data,'Metrics') || isempty(data.Metrics)) && ...
+        (~isfield(data,'Meta') || ~isfield(data.Meta,'PartialMetrics')), return; end
+try
+    [refs,recovered] = ResolveMTOReference(data);
+catch
+    % Unreadable optional metadata must not prevent a raw merge.
+    return;
+end
+if isempty(refs), return; end
+for r = refs(recovered)
+    problem = data.Problems(r.Problem);
+    if ~isfield(problem,'Optimum') || isempty(problem.Optimum)
+        data.Problems(r.Problem).Optimum = cell(1,problem.T);
+    end
+    values = data.Problems(r.Problem).Optimum;
+    if iscell(values) && (numel(values)<r.Task || isempty(values{r.Task}))
+        data.Problems(r.Problem).Optimum{r.Task} = r.HVPoint;
+    end
+end
+end
+
+function [mask,current] = sensorHistory(data)
+% A previously split or merged source need not carry its original Problems.
+mask = false(size(data.Results));
+current = false(numel(data.Problems),1);
+if hasMixedSensorHV(data), mask = data.Meta.LegacySensorHV; end
+for p = 1:numel(data.Problems)
+    [points, legacy] = sensorMergePoints(data.Problems(p));
+    current(p) = ~isempty(points) && ~legacy;
+    if legacy, mask(p,:,:) = true; end
+end
+end
+
+function data = setSensorHistory(data,mask)
+% Mixed rows use the current point for all competitors. Retain one bit per
+% record only while necessary to restore the original point on a split.
+if isfield(data,'Meta') && isstruct(data.Meta) && isfield(data.Meta,'LegacySensorHV')
+    data.Meta = rmfield(data.Meta,'LegacySensorHV');
+end
+for p = find(any(reshape(mask,size(mask,1),[]),2)).'
+    points = sensorMergePoints(data.Problems(p));
+    if isempty(points)
+        mask(p,:,:) = false;
+    elseif all(mask(p,:,:),'all')
+        data.Problems(p).Optimum = repmat({[80 40]},size(points));
+        mask(p,:,:) = false;
+    else
+        data.Problems(p).Optimum = points;
+    end
+end
+if any(mask(:)), data.Meta.LegacySensorHV = mask; end
 end
 
 function combined = concatenateStructs(parts, dimension)

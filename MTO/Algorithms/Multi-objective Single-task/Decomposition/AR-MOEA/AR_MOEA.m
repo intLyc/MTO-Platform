@@ -53,7 +53,7 @@ methods
         for t = 1:Prob.T
             % Generate the sampling points and random population
             population{t} = Initialization_One(Algo, Prob, t, Individual, Prob.N);
-            W{t} = UniformPoint(Prob.N, Prob.M(t));
+            W{t} = generateUniformPoints(Prob.N, Prob.M(t));
             [archive{t}, ref_point{t}, range{t}] = Algo.UpdateRefPoint(population{t}(population{t}.CVs <= 0).Objs, W{t}, []);
         end
 
@@ -83,7 +83,7 @@ methods
         %--------------------------------------------------------------------------
 
         %% Delete duplicated and dominated solutions
-        Archive = unique(Archive(NDSort(Archive, 1) == 1, :), 'rows');
+        Archive = unique(Archive(sortNondominated(Archive, 1) == 1, :), 'rows');
         NA = size(Archive, 1);
         NW = size(W, 1);
 
@@ -209,7 +209,7 @@ methods
         Fitness(CV == 0) = fitness;
 
         %% Binary tournament selection
-        MatingPool = TournamentSelection(2, length(Population), CV, -Fitness);
+        MatingPool = selectTournamentIndices(2, length(Population), CV, -Fitness);
     end
 
     function [Population, Range] = EnvironmentalSelection(Algo, Population, RefPoint, Range, N)
@@ -229,7 +229,7 @@ methods
             %% Selection among feasible solutions
             Population = Population(CV == 0);
             % Non-dominated sorting
-            [FrontNo, MaxFNo] = NDSort(Population.Objs, N);
+            [FrontNo, MaxFNo] = sortNondominated(Population.Objs, N);
             Next = FrontNo < MaxFNo;
             % Select the solutions in the last front
             Last = find(FrontNo == MaxFNo);
@@ -284,22 +284,7 @@ methods
     end
 
     function offspring = Generation(Algo, population)
-        count = 1;
-        for i = 1:ceil(length(population) / 2)
-            p1 = i; p2 = i + fix(length(population) / 2);
-            offspring(count) = population(p1);
-            offspring(count + 1) = population(p2);
-
-            [offspring(count).Dec, offspring(count + 1).Dec] = GA_Crossover(population(p1).Dec, population(p2).Dec, Algo.MuC);
-
-            offspring(count).Dec = GA_Mutation(offspring(count).Dec, Algo.MuM);
-            offspring(count + 1).Dec = GA_Mutation(offspring(count + 1).Dec, Algo.MuM);
-
-            for x = count:count + 1
-                offspring(x).Dec = BoundaryClip(offspring(x).Dec);
-            end
-            count = count + 2;
-        end
+        offspring = generateGAOffspring(population, Algo.MuC, Algo.MuM);
     end
 end
 end

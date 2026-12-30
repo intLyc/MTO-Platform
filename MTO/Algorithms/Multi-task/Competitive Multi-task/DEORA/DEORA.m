@@ -56,7 +56,7 @@ methods
 
     function run(Algo, Prob)
         % Initialization
-        population = Initialization(Algo, Prob, Individual);
+        population = initializePopulations(Algo, Prob, Individual);
         HR = []; % HR is used to store the historical rewards
         maxGen = (Prob.maxFE - Prob.N * Prob.T) / Prob.N + 1;
         delta_rmp = 1 / maxGen;
@@ -134,7 +134,7 @@ methods
             r1_task(i) = RouletteSelection(RMP(k, :));
 
             offspring(i).Dec = population{r1_task(i)}(x1).Dec + Algo.F * (population{k}(x2).Dec - population{k}(x3).Dec);
-            offspring(i).Dec = DE_Crossover(offspring(i).Dec, population{k}(i).Dec, Algo.CR);
+            offspring(i).Dec = binomialCrossover(offspring(i).Dec, population{k}(i).Dec, Algo.CR);
 
             % offspring(i).Dec(offspring(i).Dec > 1) = 1;
             % offspring(i).Dec(offspring(i).Dec < 0) = 0;

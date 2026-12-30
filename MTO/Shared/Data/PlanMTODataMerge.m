@@ -60,6 +60,7 @@ map(:,1) = 1:counts(1);
 if isscalar(inputs), return; end
 items = inputs{1}.(key);
 firstMeta = descriptors(inputs{1},key);
+compareRefs = dimension == 1 && any(cellfun(@(d)isfield(d.Problems,'ReferenceOverride'),inputs));
 names = {};
 keys = {};
 for j = 2:numel(inputs)
@@ -70,9 +71,9 @@ for j = 2:numel(inputs)
         continue;
     end
     if isempty(keys)
-        [names,keys] = signatures(inputs{1},key,firstMeta);
+        [names,keys] = signatures(inputs{1},key,firstMeta,compareRefs);
     end
-    [labels,values] = signatures(inputs{j},key,nextMeta);
+    [labels,values] = signatures(inputs{j},key,nextMeta,compareRefs);
     for k = 1:counts(j)
         % A repeated label maps to one unused occurrence, never to all of them.
         candidates = find(strcmp(names,labels{k}) & ~map(:,j).');
@@ -222,8 +223,17 @@ for key = {'Name','Class','Application','TaskParameters','Parameters'}
 end
 end
 
-function [names,keys] = signatures(data,key,meta)
+function [names,keys] = signatures(data,key,meta,compareRefs)
 items = data.(key);
+refs = [];
+if compareRefs
+    try
+        refs = ResolveMTOReference(data);
+    catch
+        % Preserve unreadable optional settings as opaque values.
+        refs = [];
+    end
+end
 if isstruct(meta)
     keys = arrayfun(@descriptorSettings,meta(:).','UniformOutput',false);
 else
@@ -251,11 +261,30 @@ for i = 1:numel(items)
             name = field{1};
             if ~isfield(entry,name) || isempty(entry.(name)), continue; end
             value = entry.(name);
+            if strcmp(name,'Optimum')
+                points = sensorMergePoints(entry);
+                if ~isempty(points), value = points; end
+                if isnumeric(value) && entry.T == 1, value = {value}; end
+                if iscell(value), value = value(:).'; end
+            end
             if isvector(value) && ~strcmp(name,'Optimum'), value = value(:).'; end
             if iscell(value) && ismember(name,{'Lb','Ub'})
                 value = cellfun(@(v)v(:).',value,'UniformOutput',false);
             end
             values.(name) = value;
+        end
+        if compareRefs && max(entry.M) > 1 && isempty(sensorMergePoints(entry))
+            % Two applications can share an Optimum but use different
+            % fixed points or different declarations for a singleton.
+            if ~isempty(refs)
+                rows = refs([refs.Problem] == i);
+                values.Reference = struct('Front',{rows.Front}, ...
+                    'FrontKind',{rows.FrontKind},'HVPoint',{rows.HVPoint});
+            elseif isfield(entry,'ReferenceOverride')
+                values.Reference = entry.ReferenceOverride;
+            else
+                values.Reference = [];
+            end
         end
     end
     keys{i} = values;

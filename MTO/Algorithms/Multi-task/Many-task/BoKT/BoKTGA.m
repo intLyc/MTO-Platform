@@ -33,241 +33,45 @@ end
 methods
     function Parameter = getParameter(Algo)
         Parameter = {'Sigma: Decay rate', num2str(Algo.Sigma), ...
-                'MuC: Simulated Binary Crossover', num2str(Algo.MuC), ...
-                'MuM: Polynomial Mutation', num2str(Algo.MuM)};
+            'MuC: Simulated Binary Crossover', num2str(Algo.MuC), ...
+            'MuM: Polynomial Mutation', num2str(Algo.MuM)};
     end
 
     function setParameter(Algo, Parameter)
-        i = 1;
-        Algo.Sigma = str2double(Parameter{i}); i = i + 1;
-        Algo.MuC = str2double(Parameter{i}); i = i + 1;
-        Algo.MuM = str2double(Parameter{i}); i = i + 1;
+        Algo.Sigma = str2double(Parameter{1});
+        Algo.MuC = str2double(Parameter{2});
+        Algo.MuM = str2double(Parameter{3});
     end
 
     function run(Algo, Prob)
-        % Initialization
-        population = Initialization(Algo, Prob, Individual);
-        lambda = 0.5 * ones(1, Prob.T);
-        archive = cell(Prob.T, Prob.T);
-        for t = 1:Prob.T
-            [~, best_index] = min(population{t}.Objs);
-            b_x = population{t}(best_index);
-            for k = 1:Prob.T
-                if t == k
-                    archive{t, k} = b_x;
-                else
-                    archive{t, k} = Algo.Evaluation(b_x, Prob, k);
-                end
-            end
-        end
-        task_center = {};
-        task_best = {};
-
-        while Algo.notTerminated(Prob, population)
-            case1 = 0;
-            case2 = 0;
-            case3 = 0;
-            total1 = 0;
-            total2 = 0;
-            total3 = 0;
-            % renew the archive
-            for t = 1:Prob.T
-                [~, best_index] = min(population{t}.Objs);
-                b_x = population{t}(best_index);
-                rt = randi(Prob.T);
-                while rt == t
-                    rt = randi(Prob.T);
-                end
-                b_x = Algo.Evaluation(b_x, Prob, rt);
-                if b_x.Obj < archive{t, rt}.Obj
-                    archive{t, rt} = b_x;
-                end
-                if b_x.Obj < min(population{rt}.Objs)
-                    [~, rt_worst] = max(population{rt}.Objs);
-                    population{rt}(rt_worst) = b_x;
-                end
-            end
-            % find task center and task best
-            for t = 1:Prob.T
-                task_center{t} = mean(population{t}.Decs, 1);
-                [~, i_best] = min(population{t}.Objs);
-                task_best{t} = population{t}(i_best).Dec;
-            end
-
-            pos_obj = zeros(Prob.T, Prob.T);
-            dis_obj = zeros(Prob.T, Prob.T);
-            pos_rank = zeros(Prob.T, Prob.T);
-            dis_rank = zeros(Prob.T, Prob.T);
-            %pos rank
-            for t = 1:Prob.T
-                for k = 1:Prob.T
-                    if t == k
-                        pos_obj(k, t) = inf;
-                    else
-                        pos_obj(k, t) = archive{k, t}.Obj;
-                    end
-                end
-            end
-            for t = 1:Prob.T
-                [~, temp_rank] = sort(pos_obj(:, t), 'ascend');
-                for k = 1:Prob.T
-                    pos_rank(temp_rank(k), t) = k - 1;
-                end
-            end
-            %dis
-            mean_list = {};
-            cov_list = {};
-            for t = 1:Prob.T
-                cur_pop = population{t}.Decs;
-                for i = 1:Prob.N
-                    cur_pop(i, :) = cur_pop(i, :) - task_center{t};
-                end
-                mean_list{t} = mean(cur_pop)';
-                covi = cov(cur_pop);
-                cov_list{t} = covi;
-            end
-
-            for t = 1:Prob.T
-                for k = t:Prob.T
-                    if t == k
-                        dis_obj(t, k) = inf;
-                    else
-                        dis_obj(t, k) = 0.5 * (mvgkl(mean_list{t}, mean_list{k}, cov_list{t}, cov_list{k}) + mvgkl(mean_list{k}, mean_list{t}, cov_list{k}, cov_list{t}));
-                        dis_obj(k, t) = dis_obj(t, k);
-                    end
-                end
-            end
-
-            for t = 1:Prob.T
-                [~, temp_rank] = sort(dis_obj(:, t), 'ascend');
-                for k = 1:Prob.T
-                    dis_rank(temp_rank(k), t) = k - 1;
-                end
-            end
-            %find non dominate task
-            level1 = {};
-            for t = 1:Prob.T
-                obj1 = pos_obj(:, t);
-                obj2 = dis_obj(:, t);
-                cur_level1 = [];
-                for i = 1:length(obj1)
-                    mask = 0;
-                    for z = 1:length(obj1)
-                        if z == i
-                            continue;
-                        end
-                        if ((obj1(z) <= obj1(i) && obj2(z) < obj2(i)) || (obj1(z) < obj1(i) && obj2(z) <= obj2(i)))
-                            mask = 1;
-                        end
-                    end
-                    if mask == 0
-                        cur_level1 = [cur_level1, i];
-                    end
-                end
-                level1{t} = cur_level1;
-            end
-            %%
-            %evolutionary operation
-            for t = 1:Prob.T
-                Q = population{t}.Decs;
-                offspring = population{t};
-                strategy = 0;
-                rt = level1{t}(randi(length(level1{t})));
-                while rt == t
-                    rt = level1{t}(randi(length(level1{t})));
-                end
-                mask = [];
-                if length(level1{t}) == 1 && level1{t}(1) == t
-                    disp('error');
-                elseif length(level1{t}) ~= 0
-                    if pos_rank(rt, t) < dis_rank(rt, t)
-                        strategy = 1;
-                        Q1 = population{rt}.Decs;
-                        Q2 = [Q; Q1];
-                    else
-                        strategy = 2;
-                        Q1 = population{rt}.Decs;
-                        for i = 1:Prob.N
-                            Q1(i, :) = Q1(i, :) - task_center{rt} + task_center{t};
-                        end
-                        Q2 = [Q; Q1];
-                        q2m = mean(Q2, 1);
-                        q2c = std(Q2);
-                    end
-                end
-
-                for i = 1:Prob.N
-                    if rand() < lambda(t) || strategy == 0
-                        r1 = randi(Prob.N);
-                        r2 = randi(Prob.N);
-                        while r1 == r2
-                            r1 = randi(Prob.N);
-                            r2 = randi(Prob.N);
-                        end
-                        p1 = Q(r1, :);
-                        p2 = Q(r2, :);
-                        [c1, c2] = GA_Crossover(p1, p2, Algo.MuC);
-                        c1 = GA_Mutation(c1, Algo.MuM);
-                        c2 = GA_Mutation(c2, Algo.MuM);
-                        if rand() < 0.5
-                            u = c1;
-                        else
-                            u = c2;
-                        end
-                        mask = [mask, 0];
-                        total1 = total1 + 1;
-                    else
-                        if strategy == 1
-                            r2 = randi(size(Q2, 1));
-                            p1 = Q(i, :);
-                            p2 = Q2(r2, :);
-                            [c1, c2] = GA_Crossover(p1, p2, Algo.MuC);
-                            c1 = GA_Mutation(c1, Algo.MuM);
-                            c2 = GA_Mutation(c2, Algo.MuM);
-                            if rand() < 0.5
-                                u = c1;
-                            else
-                                u = c2;
-                            end
-                            mask = [mask, 1];
-                            total2 = total2 + 1;
-                        else
-                            u = normrnd(q2m, q2c);
-                            u = BoundaryClip(u);
-                            mask = [mask, 2];
-                            total3 = total3 + 1;
-                        end
-                    end
-                    offspring(i).Dec = u;
-                    offspring(i).Dec = BoundaryClip(offspring(i).Dec);
-                end
-
-                % Evaluation
-                offspring = Algo.Evaluation(offspring, Prob, t);
-                offspring = [offspring, population{t}];
-                [~, rank] = sort(offspring.Objs, 'ascend');
-
-                for i = 1:Prob.N
-                    population{t}(i) = offspring(rank(i));
-                    if rank(i) <= Prob.N
-                        if mask(rank(i)) == 0
-                            case1 = case1 + 1;
-                        elseif mask(rank(i)) == 1
-                            case2 = case2 + 1;
-                        else
-                            case3 = case3 + 1;
-                        end
-                    end
-                end
-
-                task_center{t} = mean(population{t}.Decs);
-                [~, i_best] = min(population{t}.Objs);
-                task_best{t} = population{t}(i_best).Dec;
-                rate1 = case1 / (total1 +1e-10);
-                rate2 = (case2 + case3) / (total2 + total3 +1e-10);
-                lambda(t) = Algo.Sigma * lambda(t) + (1 - Algo.Sigma) * (rate1 / (rate2 + rate1));
-            end
-        end
+        runBoKTEvolution(Algo, Prob, @createGATrial);
     end
+end
+end
+
+function trial = createGATrial(algorithm, target, index, sourcePool)
+if isempty(sourcePool)
+    % Local mating redraws both parents if their indices coincide.
+    r1 = randi(target.count);
+    r2 = randi(target.count);
+    while r1 == r2
+        r1 = randi(target.count);
+        r2 = randi(target.count);
+    end
+    parent1 = target.decisions(r1, :);
+    parent2 = target.decisions(r2, :);
+else
+    % Transfer pairs the current individual with a draw from the joint pool.
+    r2 = randi(size(sourcePool, 1));
+    parent1 = target.decisions(index, :);
+    parent2 = sourcePool(r2, :);
+end
+[child1, child2] = simulatedBinaryCrossover(parent1, parent2, algorithm.MuC);
+child1 = polynomialMutation(child1, algorithm.MuM);
+child2 = polynomialMutation(child2, algorithm.MuM);
+if rand() < 0.5
+    trial = child1;
+else
+    trial = child2;
 end
 end

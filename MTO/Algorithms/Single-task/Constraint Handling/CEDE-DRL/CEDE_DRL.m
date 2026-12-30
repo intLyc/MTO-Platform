@@ -75,7 +75,7 @@ methods
     function run(obj, Prob)
         CHNum = 4;
         % Initialization
-        population_temp = Initialization(obj, Prob, Individual_DE44);
+        population_temp = initializePopulations(obj, Prob, Individual_DE44);
         for ch = 1:CHNum
             population(:, ch) = population_temp;
         end
@@ -125,6 +125,7 @@ methods
         greedy = 0.9;
         gama = 0.9;
 
+        warnedEmptyLearning = false;
         while obj.notTerminated(Prob, population(:, 1))
             for t = 1:Prob.T
 
@@ -158,13 +159,13 @@ methods
                             x2 = mapminmax('apply', test_x2', ps); x2 = x2';
                             x3 = mapminmax('apply', test_x3', ps); x3 = x3';
                             x4 = mapminmax('apply', test_x4', ps); x4 = x4';
-                            succ1 = testNet(x1, net, Params);
+                            succ1 = predictDropoutNetwork(x1, net, Params);
                             succ1 = mapminmax('reverse', succ1', qs); succ1 = succ1';
-                            succ2 = testNet(x2, net, Params);
+                            succ2 = predictDropoutNetwork(x2, net, Params);
                             succ2 = mapminmax('reverse', succ2', qs); succ2 = succ2';
-                            succ3 = testNet(x3, net, Params);
+                            succ3 = predictDropoutNetwork(x3, net, Params);
                             succ3 = mapminmax('reverse', succ3', qs); succ3 = succ3';
-                            succ4 = testNet(x4, net, Params);
+                            succ4 = predictDropoutNetwork(x4, net, Params);
                             succ4 = mapminmax('reverse', succ4', qs); succ4 = succ4';
                             succ = [succ1; succ2; succ3; succ4];
                             [~, action] = max(succ(:, 1));
@@ -209,15 +210,23 @@ methods
                     CO_X{t} = CO_X{t} + Prob.N / (Prob.maxFE / Prob.T);
                     if ~CO_Flag{t}
                         recordLength = length(betterRecord1{t});
-                        betterLength1 = sum(betterRecord1{t} ~= 0);
-                        betterLength2 = sum(betterRecord2{t} ~= 0);
-                        betterLength = min(betterLength1, betterLength2);
-                        CO_Idx{t} = betterLength / recordLength;
-                        Div_Delta{t} = Div_Init{t} - Div_Idx{t};
+                        if recordLength > 0
+                            betterLength1 = sum(betterRecord1{t} ~= 0);
+                            betterLength2 = sum(betterRecord2{t} ~= 0);
+                            betterLength = min(betterLength1, betterLength2);
+                            CO_Idx{t} = betterLength / recordLength;
+                            Div_Delta{t} = Div_Init{t} - Div_Idx{t};
+                        elseif ~warnedEmptyLearning
+                            % Zero correlation and diversity change select the fallback weights.
+                            obj.reportRunWarning('MToP:EmptyLearningPeriod', ...
+                                ['%s uses fallback weights for tasks without COR learning samples. ' ...
+                                'Increase maxFE or the learning period.'], class(obj));
+                            warnedEmptyLearning = true;
+                        end
                         CO_Flag{t} = true;
                     end
                 end
-                CO_weights = WeightGenerator(length(population{t, obj.CO_ch}), [population{t, obj.CO_ch}.CV], [population{t, obj.CO_ch}.Obj], CO_X{t}, CO_Idx{t}, Div_Delta{t}, CO_stage);
+                CO_weights = generateConstraintWeights(length(population{t, obj.CO_ch}), [population{t, obj.CO_ch}.CV], [population{t, obj.CO_ch}.Obj], CO_X{t}, CO_Idx{t}, Div_Delta{t}, CO_stage);
 
                 parent = population{t, ch_k};
 
@@ -230,7 +239,7 @@ methods
                 [offspring, reward_global] = obj.Evaluation(offspring, Prob, t);
 
                 % calculate Reward
-                [~, reward_pop] = Selection_Tournament(population{t, ch_k}, offspring);
+                [~, reward_pop] = replacePairwise(population{t, ch_k}, offspring);
                 bettersum = sum(reward_pop) / length(population{t});
                 R = bettersum;
 
@@ -260,7 +269,7 @@ methods
                 %   State_pop =   trial_State;
 
                 % calculate strategy reward
-                [~, replace_fp] = Selection_Tournament(parent, offspring);
+                [~, replace_fp] = replacePairwise(parent, offspring);
                 is_used = hist([offspring(replace_fp).ST], 1:STNum);
                 STRecord{t} = STRecord{t} + is_used;
 
@@ -277,11 +286,11 @@ methods
                             case obj.FP_ch % Feasible Priority
                                 obj_pair = [Obj(i), Obj(i + end / 2)];
                                 cv_pair = [CV(i), CV(i + end / 2)];
-                                flag = sort_FP(obj_pair, cv_pair);
+                                flag = rankByFeasibility(obj_pair, cv_pair);
                             case obj.EC_ch % Epsilon Constraint
                                 obj_pair = [Obj(i), Obj(i + end / 2)];
                                 cv_pair = [CV(i), CV(i + end / 2)];
-                                flag = sort_EC(obj_pair, cv_pair, Ep);
+                                flag = rankByEpsilon(obj_pair, cv_pair, Ep);
                             case obj.DE_ch % DeCO
                                 obj_pair = [normal_Obj(i), normal_Obj(i + end / 2)];
                                 cv_pair = [normal_CV(i), normal_CV(i + end / 2)];
@@ -304,8 +313,9 @@ methods
                     % calculate parameters of COR
                     if ch == obj.CO_ch && obj.FE < obj.CO_LP * Prob.maxFE
                         % archive select
-                        CO_archive{t} = Selection_Tournament(CO_archive{t}, offspring);
-                        [con_obj_betterNum, obj_con_betterNum] = InterCompare([CO_archive{t}.Obj], [CO_archive{t}.CV], [population{t, obj.CO_ch}.Obj], [population{t, obj.CO_ch}.CV]);
+                        CO_archive{t} = replacePairwise(CO_archive{t}, offspring);
+                        [con_obj_betterNum, obj_con_betterNum] = compareConstraintLeaders( ...
+                            CO_archive{t}.Objs, CO_archive{t}.CVs, population{t, ch}.Objs, population{t, ch}.CVs);
                         p = reshape([population{t, obj.CO_ch}.Dec], length(population{t, obj.CO_ch}(1).Dec), length(population{t, obj.CO_ch}))';
                         Div_Idx{t} = sum(std(p)) / size(p, 2);
                         betterRecord1{t} = [betterRecord1{t}, con_obj_betterNum];
@@ -327,7 +337,7 @@ methods
                         qs = Params.qs;
                         tr_x = Data(:, 1:4);
                         [tr_xx, ps] = mapminmax(tr_x'); tr_xx = tr_xx';
-                        succ1 = testNet(tr_xx, net, Params);
+                        succ1 = predictDropoutNetwork(tr_xx, net, Params);
                         succ1 = mapminmax('reverse', succ1', qs); succ1 = succ1';
                         succ = succ1(:, 1);
                         tr_yy = Data(:, 5) + gama * max(succ);
@@ -357,7 +367,7 @@ methods
                 Ep = 0;
             end
             % get top 100p% individuals
-            rank = sort_EC([population.Obj], [population.CV], Ep);
+            rank = rankByEpsilon([population.Obj], [population.CV], Ep);
             pop_pbest = rank(1:max(round(obj.P * length(population)), 1));
         end
 
@@ -402,7 +412,7 @@ methods
                     offspring(i).Dec = population(i).Dec + ...
                         F * (population(pbest).Dec - population(i).Dec) + ...
                         F * (population(x1).Dec - union(x2).Dec);
-                    offspring(i).Dec = DE_Crossover(offspring(i).Dec, population(i).Dec, CR);
+                    offspring(i).Dec = binomialCrossover(offspring(i).Dec, population(i).Dec, CR);
 
                 case 2 % randrl + bin
                     A = randperm(length(population), 4);
@@ -415,7 +425,7 @@ methods
                         x3 = idx(rank_temp(3)); x2 = idx(rank_temp(2));
                     end
                     offspring(i).Dec = population(x1).Dec + F * (population(x2).Dec - population(x3).Dec);
-                    offspring(i).Dec = DE_Crossover(offspring(i).Dec, population(i).Dec, CR);
+                    offspring(i).Dec = binomialCrossover(offspring(i).Dec, population(i).Dec, CR);
 
                 case 3
                     % rand-to-pbest
@@ -446,7 +456,7 @@ methods
                     offspring(i).Dec = population(x1).Dec + ...
                         F * (population(pbest).Dec - population(x1).Dec) + ...
                         F * (population(x2).Dec - union(x3).Dec);
-                    offspring(i).Dec = DE_Crossover(offspring(i).Dec, population(i).Dec, CR);
+                    offspring(i).Dec = binomialCrossover(offspring(i).Dec, population(i).Dec, CR);
             end
 
             % CEC20-RWCO

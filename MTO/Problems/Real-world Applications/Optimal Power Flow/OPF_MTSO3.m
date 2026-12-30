@@ -22,8 +22,8 @@ classdef OPF_MTSO3 < Problem
 %--------------------------------------------------------------------------
 
 methods
-    function Prob = OPF_MTSO3(name)
-        Prob = Prob@Problem(name);
+    function Prob = OPF_MTSO3(varargin)
+        Prob = Prob@Problem(varargin{:});
         Prob.maxFE = 1000 * 200;
     end
 

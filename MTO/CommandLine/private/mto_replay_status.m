@@ -23,8 +23,10 @@ else
                 differences{end+1} = [base{1} ' source'];
             end
         end
+        cache = [];
         if isfield(m.Environment,'SharedSHA256')
-            differences = [differences,checkSources(m.Environment.SharedSHA256)];
+            [changes,cache] = checkSources(m.Environment.SharedSHA256,cache);
+            differences = [differences,changes];
         end
         if ~strcmp(m.Random.Generator,'threefry') || ~isnumeric(m.Random.Seeds) || ...
                 numel(m.Random.Seeds) ~= source.Shape(3) || any(~isfinite(m.Random.Seeds(:))) || ...
@@ -65,10 +67,11 @@ else
                         reasons{end+1} = err.message;
                     end
                 end
-                if ~isvarname(item.Class) || isempty(which(item.Class))
+                file = '';
+                if isvarname(item.Class), file = which(item.Class); end
+                if isempty(file)
                     reasons{end+1} = sprintf('Missing class %s.',item.Class);
                 else
-                    file = which(item.Class);
                     if ~strcmp(item.Class,'FunctionProblem') && ~startsWith(file,[fullfile(root,kind{1}) filesep])
                         reasons{end+1} = sprintf('%s resolves outside the %s catalog.',item.Class,kind{1});
                     end
@@ -80,7 +83,8 @@ else
                     differences{end+1} = 'PKACP task parameters unavailable. Check the original cache.';
                 end
                 if isfield(item,'Helpers') && isstruct(item.Helpers)
-                    differences = [differences,checkSources(item.Helpers)]; %#ok<AGROW>
+                    [changes,cache] = checkSources(item.Helpers,cache);
+                    differences = [differences,changes]; %#ok<AGROW>
                 end
             end
         end
@@ -96,11 +100,15 @@ status.Seeds = seeds;
 status.EnvironmentDifferences = unique(differences,'stable');
 end
 
-function differences = checkSources(saved)
+function [differences,cache] = checkSources(saved,cache)
+% Compare only fingerprints present in the archive. Reuse the current
+% digest across entries, but compare each entry's own recorded value.
 differences = {};
-for field = fieldnames(saved).'
-    name = field{1};
-    if ~isvarname(name) || isempty(saved.(name)) || ~strcmp(saved.(name),MToPFileDigest(which(name)))
+names = fieldnames(saved);
+[current,cache] = experimentSourceDigests(names,cache);
+for k = 1:numel(names)
+    name = names{k};
+    if ~isfield(current,name) || isempty(saved.(name)) || ~strcmp(saved.(name),current.(name))
         differences{end+1} = [name ' resolution'];
     end
 end

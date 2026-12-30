@@ -45,7 +45,7 @@ methods
     function run(Algo, Prob)
         % Initialization
         Algo.S = min(Algo.S, min(Prob.D));
-        population = Initialization(Algo, Prob, Individual);
+        population = initializePopulations(Algo, Prob, Individual);
 
         while Algo.notTerminated(Prob, population)
             for t = 1:Prob.T
@@ -54,14 +54,14 @@ methods
                 % Evaluation
                 offspring = Algo.Evaluation(offspring, Prob, t);
                 % Selection
-                population{t} = Selection_Elit(population{t}, offspring);
+                population{t} = selectEliteSurvivors(population{t}, offspring);
             end
         end
     end
 
     function offspring = Generation(Algo, population)
         N = length(population);
-        indorder = TournamentSelection(2, N, 1:N);
+        indorder = selectTournamentIndices(2, N, 1:N);
         gidx = randperm(length(population(1).Dec), Algo.S);
         count = 1;
         for i = 1:ceil(N / 2)
@@ -71,20 +71,20 @@ methods
             offspring(count + 1) = population(p2);
 
             for s = 1:Algo.S
-                idx = TournamentSelection(2, 2, 1:N);
+                idx = selectTournamentIndices(2, 2, 1:N);
                 p1 = idx(1); p2 = idx(2);
                 offspring(count).Dec(gidx(s)) = population(p1).Dec(gidx(s));
                 offspring(count + 1).Dec(gidx(s)) = population(p2).Dec(gidx(s));
             end
 
             [offspring(count).Dec, offspring(count + 1).Dec] = ...
-                GA_Crossover(offspring(count).Dec, offspring(count + 1).Dec, Algo.MuC);
+                simulatedBinaryCrossover(offspring(count).Dec, offspring(count + 1).Dec, Algo.MuC);
 
-            offspring(count).Dec = GA_Mutation(offspring(count).Dec, Algo.MuM);
-            offspring(count + 1).Dec = GA_Mutation(offspring(count + 1).Dec, Algo.MuM);
+            offspring(count).Dec = polynomialMutation(offspring(count).Dec, Algo.MuM);
+            offspring(count + 1).Dec = polynomialMutation(offspring(count + 1).Dec, Algo.MuM);
 
             for x = count:count + 1
-                offspring(x).Dec = BoundaryClip(offspring(x).Dec);
+                offspring(x).Dec = clipNormalizedDecisions(offspring(x).Dec);
             end
             count = count + 2;
         end

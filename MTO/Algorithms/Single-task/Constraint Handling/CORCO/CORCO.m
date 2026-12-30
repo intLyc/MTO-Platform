@@ -41,7 +41,7 @@ methods
         CR_pool = [0.1, 0.2, 1.0];
 
         % Initialization
-        population = Initialization(Algo, Prob, Individual);
+        population = initializePopulations(Algo, Prob, Individual);
         archive = population;
         for t = 1:Prob.T
             X{t} = 0;
@@ -54,6 +54,7 @@ methods
             cor_flag{t} = false;
         end
 
+        warnedEmptyLearning = false;
         while Algo.notTerminated(Prob, population)
             for t = 1:Prob.T
                 if Algo.FE < Algo.LP * Prob.maxFE
@@ -63,15 +64,23 @@ methods
                     X{t} = X{t} + Prob.N / (Prob.maxFE / Prob.T);
                     if ~cor_flag{t}
                         recordLength = length(betterRecord1{t});
-                        betterLength1 = sum(betterRecord1{t} ~= 0);
-                        betterLength2 = sum(betterRecord2{t} ~= 0);
-                        betterLength = min(betterLength1, betterLength2);
-                        cor_idx{t} = betterLength / recordLength;
-                        div_delta{t} = div_init{t} - div_idx{t};
+                        if recordLength > 0
+                            betterLength1 = sum(betterRecord1{t} ~= 0);
+                            betterLength2 = sum(betterRecord2{t} ~= 0);
+                            betterLength = min(betterLength1, betterLength2);
+                            cor_idx{t} = betterLength / recordLength;
+                            div_delta{t} = div_init{t} - div_idx{t};
+                        elseif ~warnedEmptyLearning
+                            % Zero correlation and diversity change select the fallback weights.
+                            Algo.reportRunWarning('MToP:EmptyLearningPeriod', ...
+                                ['%s uses fallback weights for tasks without COR learning samples. ' ...
+                                'Increase maxFE or the learning period.'], class(Algo));
+                            warnedEmptyLearning = true;
+                        end
                         cor_flag{t} = true;
                     end
                 end
-                weights = WeightGenerator(length(population{t}), population{t}.CVs, population{t}.Objs, X{t}, cor_idx{t}, div_delta{t}, stage);
+                weights = generateConstraintWeights(length(population{t}), population{t}.CVs, population{t}.Objs, X{t}, cor_idx{t}, div_delta{t}, stage);
 
                 % Generation
                 offspring = Algo.Generation(population{t}, F_pool, CR_pool, weights);
@@ -82,7 +91,7 @@ methods
                 population{t} = Algo.Selection(population{t}, offspring, weights);
                 archive{t} = Algo.SelectionArchive(archive{t}, offspring, stage);
 
-                [con_obj_betterNum, obj_con_betterNum] = InterCompare(archive{t}.Objs, archive{t}.CVs, population{t}.Objs, population{t}.CVs);
+                [con_obj_betterNum, obj_con_betterNum] = compareConstraintLeaders(archive{t}.Objs, archive{t}.CVs, population{t}.Objs, population{t}.CVs);
                 p = reshape([population{t}.Dec], length(population{t}(1).Dec), length(population{t}))';
                 div_idx{t} = sum(std(p)) / size(p, 2);
                 betterRecord1{t} = [betterRecord1{t}, con_obj_betterNum];
@@ -111,7 +120,7 @@ methods
                 offspring(i).Dec = population(x1).Dec + ...
                     F * (population(best).Dec - population(x1).Dec) + ...
                     F * (population(x2).Dec - population(x3).Dec);
-                offspring(i).Dec = DE_Crossover(offspring(i).Dec, population(i).Dec, CR);
+                offspring(i).Dec = binomialCrossover(offspring(i).Dec, population(i).Dec, CR);
             else
                 % current-to-rand
                 offspring(i).Dec = population(i).Dec + ...
@@ -149,7 +158,7 @@ methods
             replace = [archive.CV] > [offspring.CV];
             archive(replace) = offspring(replace);
         else
-            archive = Selection_Tournament(archive, offspring);
+            archive = replacePairwise(archive, offspring);
         end
     end
 end

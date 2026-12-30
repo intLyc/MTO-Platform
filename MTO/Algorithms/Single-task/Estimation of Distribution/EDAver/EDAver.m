@@ -40,7 +40,7 @@ methods
         origin_probN = Prob.N;
         Prob.N = Algo.N;
         % Initialization
-        population = Initialization(Algo, Prob, Individual);
+        population = initializePopulations(Algo, Prob, Individual);
         for t = 1:Prob.T
             for i = 1:Prob.N
                 population{t}(i).Dec = population{t}(i).Dec(1:Prob.D(t));
@@ -72,7 +72,7 @@ methods
                     if flag == 0
                         offspring(i) = population{t}(i);
                         offspring(i).Dec = normrnd(M{t}, S{t});
-                        offspring(i).Dec = BoundaryClip(offspring(i).Dec);
+                        offspring(i).Dec = clipNormalizedDecisions(offspring(i).Dec);
                         offspring(i) = Algo.Evaluation(offspring(i), Prob, t);
                         if offspring(i).Obj > OO.Obj
                             flag = 1;
@@ -82,7 +82,7 @@ methods
                         offspring(i) = population{t}(i);
                         offspring(i).Dec = 2 .* M{t} - offspring(i - 1).Dec;
                         flag = 0;
-                        offspring(i).Dec = BoundaryClip(offspring(i).Dec);
+                        offspring(i).Dec = clipNormalizedDecisions(offspring(i).Dec);
                     end
                 end
                 offspring(Prob.N - 1) = population{t}(rank{t}(1));

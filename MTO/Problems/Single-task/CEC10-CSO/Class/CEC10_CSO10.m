@@ -21,44 +21,15 @@ methods
     end
 
     function Prob = setParameter(Prob, Parameter)
-        D = str2double(Parameter{3});
-        if D ~= 10 && D ~= 30
-            [~, idx] = min([abs(D - 10), abs(D - 30)]);
-            if idx == 1
-                D = 10;
-            else
-                D = 30;
-            end
-        end
-        if Prob.D == D
-            Prob.setRunParameter(Parameter(1:2));
-        else
-            Prob.D = D;
-            Prob.maxFE = 20000 * Prob.D;
-            Prob.setRunParameter({Parameter{1}, num2str(Prob.maxFE)});
-        end
+        D = cec10ConstrainedDimension(str2double(Parameter{3}));
+        setDimensionParameters(Prob, Parameter, D, 20000 * D);
     end
 
     function setTasks(Prob)
         if isempty(Prob.D)
-            D = Prob.defaultD;
-            if D ~= 10 && D ~= 30
-                [~, idx] = min([abs(D - 10), abs(D - 30)]);
-                if idx == 1
-                    D = 10;
-                else
-                    D = 30;
-                end
-            end
-            Prob.D = D;
+            Prob.D = cec10ConstrainedDimension(Prob.defaultD);
         end
-
-        Tasks(1) = benchmark_CEC10_CSO(10, Prob.D);
-        Prob.T = 1;
-        Prob.D(1) = Tasks(1).Dim;
-        Prob.Fnc{1} = Tasks(1).Fnc;
-        Prob.Lb{1} = Tasks(1).Lb;
-        Prob.Ub{1} = Tasks(1).Ub;
+        assignBenchmarkTasks(Prob, benchmark_CEC10_CSO(10, Prob.D));
     end
 end
 end

@@ -37,7 +37,7 @@ methods
         optimum{1}(:, 2) = 1 - optimum{1}(:, 1).^0.5;
 
         M = 3;
-        optimum{2} = UniformPoint(N, M);
+        optimum{2} = generateUniformPoints(N, M);
         optimum{2} = optimum{2} ./ repmat(sqrt(sum(optimum{2}.^2, 2)), 1, M);
     end
 end

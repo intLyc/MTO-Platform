@@ -8,15 +8,18 @@ function [fig, files] = mto_preview(input, view, varargin)
 %   live Problem object. The sample grid includes both endpoints. Convergence
 %   and Pareto Front take a single run from MTOData, defaulting to the first
 %   problem, algorithm and repetition. Save and Visible work as in mto_plot.
+%   Reference overrides use indices in the original dataset, before selection.
 %
 %   See also mto_plot, mto_load.
 
+session = mto_session('path'); %#ok<NASGU>
 p = inputParser;
 p.PartialMatching = false;
 addParameter(p, 'Samples', 100);
 addParameter(p, 'Problem', 1);
 addParameter(p, 'Algorithm', 1);
 addParameter(p, 'Rep', 1);
+addParameter(p, 'Reference', []);
 addParameter(p, 'Visible', 'on');
 addParameter(p, 'Save', '');
 addParameter(p, 'Overwrite', false);
@@ -46,6 +49,12 @@ if ismember(view, {'Convergence', 'Pareto Front'})
     state.TData.Algorithms = input.Algorithms(algorithm);
     state.TData.Results = input.Results(problem, algorithm, o.Rep);
     state.TData.RunTimes = input.RunTimes(problem, algorithm, o.Rep);
+    if any(input.Problems(problem).M > 1) || ~isempty(o.Reference)
+        refs = ResolveMTOReference(input,o.Reference);
+        refs = refs([refs.Problem]==problem);
+        [refs.Problem] = deal(1);
+        state.TShowTypeDropDown.UserData = refs;
+    end
 else
     if ~isa(input, 'Problem') || ~isscalar(input)
         error('MToP:PreviewProblem', 'Task slices require a Problem instance.');

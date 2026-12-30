@@ -44,7 +44,7 @@ methods
 
     function run(Algo, Prob)
         % Initialize
-        population = Initialization(Algo, Prob, Individual_MF);
+        population = initializePopulations(Algo, Prob, Individual_MF);
         for t = 1:Prob.T
             for i = 1:Prob.N
                 population{t}(i).MFFactor = t;
@@ -64,7 +64,7 @@ methods
             RMP = learnRMP(subpops, Prob.D); % learning RMP matrix online at every generation.
 
             % Generation
-            mating_pool = TournamentSelection(2, Prob.N * Prob.T, repmat(1:Prob.N, 1, Prob.T));
+            mating_pool = selectTournamentIndices(2, Prob.N * Prob.T, repmat(1:Prob.N, 1, Prob.T));
             parent = [population{:}];
             offspring = Algo.Generation(parent(mating_pool), RMP);
             for t = 1:Prob.T
@@ -89,10 +89,10 @@ methods
             offspring(count + 1) = population(p2);
             if (population(p1).MFFactor == population(p2).MFFactor) || rand() < rmp
                 % crossover
-                [offspring(count).Dec, offspring(count + 1).Dec] = GA_Crossover(population(p1).Dec, population(p2).Dec, Algo.MuC);
+                [offspring(count).Dec, offspring(count + 1).Dec] = simulatedBinaryCrossover(population(p1).Dec, population(p2).Dec, Algo.MuC);
                 % mutation
-                offspring(count).Dec = GA_Mutation(offspring(count).Dec, Algo.MuM);
-                offspring(count + 1).Dec = GA_Mutation(offspring(count + 1).Dec, Algo.MuM);
+                offspring(count).Dec = polynomialMutation(offspring(count).Dec, Algo.MuM);
+                offspring(count + 1).Dec = polynomialMutation(offspring(count + 1).Dec, Algo.MuM);
                 % variable swap (uniform X)
                 swap_indicator = (rand(1, length(population(p1).Dec)) >= Algo.Swap);
                 temp = offspring(count + 1).Dec(swap_indicator);
@@ -113,10 +113,10 @@ methods
                     end
                     offspring_temp = population(idx);
                     % crossover
-                    [offspring(count + x - 1).Dec, offspring_temp.Dec] = GA_Crossover(population(p(x)).Dec, population(idx).Dec, Algo.MuC);
+                    [offspring(count + x - 1).Dec, offspring_temp.Dec] = simulatedBinaryCrossover(population(p(x)).Dec, population(idx).Dec, Algo.MuC);
                     % mutation
-                    offspring(count + x - 1).Dec = GA_Mutation(offspring(count + x - 1).Dec, Algo.MuM);
-                    offspring_temp.Dec = GA_Mutation(offspring_temp.Dec, Algo.MuM);
+                    offspring(count + x - 1).Dec = polynomialMutation(offspring(count + x - 1).Dec, Algo.MuM);
+                    offspring_temp.Dec = polynomialMutation(offspring_temp.Dec, Algo.MuM);
                     % variable swap (uniform X)
                     swap_indicator = (rand(1, length(population(p(x)).Dec)) >= Algo.Swap);
                     offspring(count + x - 1).Dec(swap_indicator) = offspring_temp.Dec(swap_indicator);
@@ -125,7 +125,7 @@ methods
                 end
             end
             for x = count:count + 1
-                offspring(x).Dec = BoundaryClip(offspring(x).Dec);
+                offspring(x).Dec = clipNormalizedDecisions(offspring(x).Dec);
             end
             count = count + 2;
         end

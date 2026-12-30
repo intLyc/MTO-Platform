@@ -16,6 +16,8 @@ function [output, info] = mto_process(operation, input, argument, options)
 %   Reduce samples up to the requested number of checkpoints. Precision
 %   rounds Obj and CV to multiples of 10^argument, leaving Dec intact.
 %   The optional second output reports any discarded data or metric caches.
+%   PartialMetrics lists absolute metrics measured on only part of a group.
+%   Split restores them when a selected dataset has full coverage.
 %   PartialDec indicates a mixture of recorded and unavailable decisions.
 %   UnalignedDec flags legacy decision histories with independent lengths.
 %   DroppedDec means the merged Results omits Dec. Meta.PartialDec retains
@@ -27,6 +29,7 @@ arguments
     argument
     options.PreserveHistory (1,1) logical = false
 end
+session = mto_session('path'); %#ok<NASGU>
 operation = lower(char(operation));
 if options.PreserveHistory && ~strcmp(operation,'merge')
     error('MToP:DataOperation','PreserveHistory applies only to Merge.');
@@ -58,6 +61,7 @@ if iscell(input)
             info.PartialDec = any([details.PartialDec]);
             info.UnalignedDec = any([details.UnalignedDec]);
             info.DroppedMetrics = unique([details.DroppedMetrics],'stable');
+            info.PartialMetrics = unique([details.PartialMetrics],'stable');
         end
         output = [output{:}];
         return;
@@ -77,10 +81,14 @@ for i = 1:numel(input)
     cached = union(cached, metricNames(input{i}), 'stable');
 end
 retained = cached;
+info.PartialMetrics = {};
 for i = 1:numel(parts)
-    retained = intersect(retained, metricNames(parts{i}), 'stable');
+    [~,partial] = readPartialMetrics(parts{i});
+    info.PartialMetrics = union(info.PartialMetrics,partial,'stable');
+    retained = intersect(retained, [metricNames(parts{i}),partial], 'stable');
 end
-info.DroppedMetrics = setdiff(cached, retained, 'stable');
+info.DroppedMetrics = reshape(setdiff(cached,retained,'stable'),1,[]);
+info.PartialMetrics = reshape(info.PartialMetrics,1,[]);
 end
 
 function items = datasets(input)

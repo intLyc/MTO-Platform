@@ -92,7 +92,7 @@ methods
                 % Evaluation
                 offspring = Algo.Evaluation(offspring, Prob, t);
                 % Selection
-                [~, replace] = Selection_Tournament(population{t}, offspring);
+                [~, replace] = replacePairwise(population{t}, offspring);
 
                 % Calculate SF SCR
                 SF = [population{t}(replace).F];
@@ -157,7 +157,7 @@ methods
             offspring(i).Dec = population(i).Dec + ...
                 w * population(i).F * (population(pbest).Dec - population(i).Dec) + ...
                 population(i).F * (population(x1).Dec - union(x2).Dec);
-            offspring(i).Dec = DE_Crossover(offspring(i).Dec, population(i).Dec, population(i).CR);
+            offspring(i).Dec = binomialCrossover(offspring(i).Dec, population(i).Dec, population(i).CR);
 
             % offspring(i).Dec(offspring(i).Dec > 1) = 1;
             % offspring(i).Dec(offspring(i).Dec < 0) = 0;

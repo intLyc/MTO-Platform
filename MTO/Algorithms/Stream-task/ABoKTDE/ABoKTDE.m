@@ -201,7 +201,7 @@ methods (Access = protected)
                 dec = mu + sd .* randn(1, size(Q, 2));
                 context.Mask(i) = 2; context.Sources(i) = source;
             end
-            batch(i).Dec = BoundaryClip(dec);
+            batch(i).Dec = clipNormalizedDecisions(dec);
         end
     end
 

@@ -45,7 +45,7 @@ methods
 
     function run(Algo, Prob)
         % Initialize
-        population = Initialization(Algo, Prob, Individual_ETA);
+        population = initializePopulations(Algo, Prob, Individual_ETA);
         for t = 1:Prob.T
             [population{t}, Fitness{t}] = Selection_SPEA2(population{t}, Prob.N);
             for i = 1:Prob.N
@@ -160,7 +160,7 @@ methods
                 U1 = Model{t}(Id).eVector(:, 1:Prob.M(t) - 1);
                 U2 = Model{k}(kId).eVector(:, 1:Prob.M(t) - 1);
                 vec = (SP(randi(Ns)).Dec - Model{k}(kId).mean) * U2 * U1' + Model{t}(Id).mean;
-                X = GA_Mutation(vec, 20);
+                X = polynomialMutation(vec, 20);
                 switch randi(4)
                     case 1
                         x1Dec = X;
@@ -192,8 +192,8 @@ methods
                 offspring(i).Dec = x1Dec + offspring(i).F * (x2Dec - x3Dec);
                 offspring(i).S = 3;
             end
-            offspring(i).Dec = DE_Crossover(offspring(i).Dec, xiDec, offspring(i).CR);
-            offspring(i).Dec = BoundaryClip(offspring(i).Dec);
+            offspring(i).Dec = binomialCrossover(offspring(i).Dec, xiDec, offspring(i).CR);
+            offspring(i).Dec = clipNormalizedDecisions(offspring(i).Dec);
         end
     end
 

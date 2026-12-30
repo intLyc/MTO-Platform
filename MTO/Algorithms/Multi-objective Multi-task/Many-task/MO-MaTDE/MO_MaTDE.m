@@ -37,32 +37,31 @@ end
 methods
     function Parameter = getParameter(Algo)
         Parameter = {'Alpha: Knowledge Transfer Rate', num2str(Algo.Alpha), ...
-                'ArcUpdate: Archive Update Rate', num2str(Algo.ArcUpdate), ...
-                'Shrink: Reward Shrink Rate', num2str(Algo.Shrink), ...
-                'Ro: Attenuation Coefficient', num2str(Algo.Ro), ...
-                'ArcMultip: Multiples of population size', num2str(Algo.ArcMultip), ...
-                'LF: F Lower Bound', num2str(Algo.LF), ...
-                'UF: F Upper Bound', num2str(Algo.UF), ...
-                'LCR: CR Lower Bound', num2str(Algo.LCR), ...
-                'UCR: CR Upper Bound', num2str(Algo.UCR)};
+            'ArcUpdate: Archive Update Rate', num2str(Algo.ArcUpdate), ...
+            'Shrink: Reward Shrink Rate', num2str(Algo.Shrink), ...
+            'Ro: Attenuation Coefficient', num2str(Algo.Ro), ...
+            'ArcMultip: Multiples of population size', num2str(Algo.ArcMultip), ...
+            'LF: F Lower Bound', num2str(Algo.LF), ...
+            'UF: F Upper Bound', num2str(Algo.UF), ...
+            'LCR: CR Lower Bound', num2str(Algo.LCR), ...
+            'UCR: CR Upper Bound', num2str(Algo.UCR)};
     end
 
     function Algo = setParameter(Algo, Parameter)
-        i = 1;
-        Algo.Alpha = str2double(Parameter{i}); i = i + 1;
-        Algo.ArcUpdate = str2double(Parameter{i}); i = i + 1;
-        Algo.Shrink = str2double(Parameter{i}); i = i + 1;
-        Algo.Ro = str2double(Parameter{i}); i = i + 1;
-        Algo.ArcMultip = str2double(Parameter{i}); i = i + 1;
-        Algo.LF = str2double(Parameter{i}); i = i + 1;
-        Algo.UF = str2double(Parameter{i}); i = i + 1;
-        Algo.LCR = str2double(Parameter{i}); i = i + 1;
-        Algo.UCR = str2double(Parameter{i}); i = i + 1;
+        Algo.Alpha = str2double(Parameter{1});
+        Algo.ArcUpdate = str2double(Parameter{2});
+        Algo.Shrink = str2double(Parameter{3});
+        Algo.Ro = str2double(Parameter{4});
+        Algo.ArcMultip = str2double(Parameter{5});
+        Algo.LF = str2double(Parameter{6});
+        Algo.UF = str2double(Parameter{7});
+        Algo.LCR = str2double(Parameter{8});
+        Algo.UCR = str2double(Parameter{9});
     end
 
     function run(Algo, Prob)
         % Initialization
-        population = Initialization(Algo, Prob, Individual_DE);
+        population = initializePopulations(Algo, Prob, Individual_DE);
         for t = 1:Prob.T
             rank = NSGA2Sort(population{t});
             population{t} = population{t}(rank);
@@ -101,7 +100,7 @@ methods
                         CR = Algo.LCR + (Algo.UCR - Algo.LCR) * rand();
                         offspring(i) = population{t}(i);
                         r1 = randi(length(population{transfer_task}));
-                        offspring(i).Dec = DE_Crossover(offspring(i).Dec, population{transfer_task}(r1).Dec, CR);
+                        offspring(i).Dec = binomialCrossover(offspring(i).Dec, population{transfer_task}(r1).Dec, CR);
                     end
 
                     % Evaluation
@@ -128,99 +127,69 @@ methods
     end
 
     function offspring = Generation(Algo, population)
-        for i = 1:length(population)
-            offspring(i) = population(i);
-            x2 = randi(length(population));
-            while x2 == i
-                x2 = randi(length(population));
+        count = length(population);
+        offspring = reshape(population(1:count), 1, []);
+        for i = 1:count
+            donor = randi(count);
+            while donor == i
+                donor = randi(count);
             end
-            offspring(i).Dec = population(i).Dec + population(i).F * (population(x2).Dec - population(i).Dec);
-            offspring(i).Dec = DE_Crossover(offspring(i).Dec, population(i).Dec, population(i).CR);
-
-            rand_Dec = rand(1, length(offspring(i).Dec));
-            offspring(i).Dec = BoundaryRandomReset(offspring(i).Dec, rand_Dec);
+            offspring(i).Dec = population(i).Dec + ...
+                population(i).F * (population(donor).Dec - population(i).Dec);
+            offspring(i).Dec = binomialCrossover(offspring(i).Dec, population(i).Dec, population(i).CR);
+            reset = rand(1, length(offspring(i).Dec));
+            offspring(i).Dec = BoundaryRandomReset(offspring(i).Dec, reset);
         end
     end
 
     function [num, possibility] = adaptivechoose(Algo, task_idx, T, archive, reward, possibility, Dim)
-        sum = 0;
-        sim = Algo.calSIM(task_idx, T, archive, Dim);
-        % update possibility table
-        for i = 1:T
-            if i == task_idx
-                continue;
-            end
-            possibility(task_idx, i) = Algo.Ro * possibility(task_idx, i) + reward(task_idx, i) / (1 + log(1 + sim(i, 1)));
-            sum = sum + possibility(task_idx, i);
+        similarity = Algo.calSIM(task_idx, T, archive, Dim);
+        total = 0;
+        for source = 1:T
+            if source == task_idx, continue; end
+            possibility(task_idx, source) = Algo.Ro * possibility(task_idx, source) + ...
+                reward(task_idx, source) / (1 + log(1 + similarity(source, 1)));
+            total = total + possibility(task_idx, source);
         end
 
-        p = rand;
-        s = 0;
-        for i = 1:T
-            if i == task_idx
-                continue;
-            end
-            s = s + possibility(task_idx, i) / sum;
-            if s >= p
-                break;
-            end
+        % Preserve per-term normalization and the original loop order.
+        threshold = rand;
+        cumulative = 0;
+        for num = 1:T
+            if num == task_idx, continue; end
+            cumulative = cumulative + possibility(task_idx, num) / total;
+            if cumulative >= threshold, break; end
         end
-        num = i;
     end
 
     function archive = putarchive(Algo, archive, task_idx, individual, N)
-        max_size = Algo.ArcMultip * N;
-        archive_size = size(archive{task_idx}, 1);
-        if archive_size < max_size
-            archive_size = archive_size + 1;
-            archive{task_idx}(archive_size, 1) = individual;
+        capacity = Algo.ArcMultip * N;
+        count = size(archive{task_idx}, 1);
+        if count < capacity
+            index = count + 1;
         else
-            while 1
-                l = ceil(rand * max_size);
-                if l ~= 0
-                    break;
-                end
+            index = ceil(rand * capacity);
+            while index == 0
+                index = ceil(rand * capacity);
             end
-            archive{task_idx}(l, 1) = individual;
         end
+        archive{task_idx}(index, 1) = individual;
     end
 
     function similarity = calSIM(Algo, task_idx, T, archive, Dim)
-        % Calculate similarity
-        for i = 1:T
-            if task_idx ~= i
-                NVARS = min(Dim(task_idx), Dim(i)); % Unify dimensions to lower task
-                cov0 = Algo.getCov(task_idx, archive, NVARS);
-                cov1 = Algo.getCov(i, archive, NVARS);
-                cov0_det = det(cov0);
-                Inv_cov0 = pinv(cov0);
-                cov1_det = det(cov1);
-                Inv_cov1 = pinv(cov1);
-                tr = Algo.getTrace(Inv_cov1, cov0);
-                u = Algo.getMul(task_idx, i, archive, NVARS, Inv_cov1);
-                if cov0_det < 1e-3
-                    cov0_det = 0.001;
-                end
-                if cov1_det < 1e-3
-                    cov1_det = 0.001;
-                end
-                s1 = abs(0.5 * (tr + u - NVARS + log(cov1_det / cov0_det)));
-                tr = Algo.getTrace(Inv_cov0, cov1);
-                u = Algo.getMul(i, task_idx, archive, NVARS, Inv_cov0);
-                s2 = abs(0.5 * (tr + u - NVARS + log(cov0_det / cov1_det)));
-                similarity(i, 1) = 0.5 * (s1 + s2);
+        targetFactor = [];
+        for source = 1:T
+            if task_idx ~= source
+                width = min(Dim(task_idx), Dim(source));
+                [similarity(source, 1), targetFactor] = archiveDivergence( ...
+                    Algo, archive, task_idx, source, width, targetFactor);
             end
         end
     end
 
     function COV = getCov(Algo, task_idx, archive, NVARS)
-        % generate NVARS*NVARS Dim cov matrix
-        cur_ar_size = size(archive{task_idx}, 1);
-        pop_Dec = zeros(cur_ar_size, NVARS);
-        for i = 1:cur_ar_size
-            pop_Dec(i, :) = archive{task_idx}(i).Dec(1:NVARS);
-        end
-        COV = cov(pop_Dec);
+        decisions = archiveDecisions(archive{task_idx}, NVARS);
+        COV = cov(decisions);
     end
 
     function tr = getTrace(Algo, inv_cov1, cov2)
@@ -230,22 +199,59 @@ methods
     end
 
     function u = getMul(Algo, t0, t1, archive, NVARS, invcov)
-        % KLD second step
-        pop0_archive = archive{t0};
-        pop1_archive = archive{t1};
-        cur_ar_size0 = size(pop0_archive, 1);
-        cur_ar_size1 = size(pop1_archive, 1);
-        pop0_Dec = zeros(cur_ar_size0, NVARS);
-        pop1_Dec = zeros(cur_ar_size1, NVARS);
-        for i = 1:cur_ar_size0
-            pop0_Dec(i, :) = pop0_archive(i).Dec(1:NVARS);
-        end
-        for i = 1:cur_ar_size1
-            pop1_Dec(i, :) = pop1_archive(i).Dec(1:NVARS);
-        end
-        u0 = mean(pop0_Dec);
-        u1 = mean(pop1_Dec);
+        first = archiveDecisions(archive{t0}, NVARS);
+        second = archiveDecisions(archive{t1}, NVARS);
+        u0 = mean(first);
+        u1 = mean(second);
         u = (u1 - u0) * invcov * (u1 - u0)';
     end
 end
+end
+
+function values = archiveDecisions(entries, width)
+% Compare both archives in the smaller decision space.
+count = size(entries, 1);
+% Built-in archives are columns of padded row vectors. Stack them
+% once; custom or mixed-width entries retain the prefix extraction.
+if count > 0 && iscolumn(entries) && strcmp(class(entries), 'Individual_DE')
+    rows = {entries.Dec};
+    if all(cellfun('size', rows, 1) == 1) && all(cellfun('size', rows, 2) == size(rows{1}, 2))
+        values = vertcat(rows{:});
+        values = full(values(:, 1:width));
+        return;
+    end
+end
+values = zeros(count, width);
+for i = 1:count
+    values(i, :) = entries(i).Dec(1:width);
+end
+end
+
+function [value, factor] = archiveDivergence(algorithm, archive, target, source, width, factor)
+% Symmetric Gaussian KL divergence between the two archives.
+targetCov = algorithm.getCov(target, archive, width);
+sourceCov = algorithm.getCov(source, archive, width);
+% Consecutive sources often use the same target subspace. Still
+% dispatch both covariance methods and compare their actual target
+% matrix before reusing a factorization within this calSIM call.
+if isempty(factor) || ~isa(targetCov,'double') || ~isa(factor.covariance,'double') || ...
+        ~isequal(factor.covariance, targetCov)
+    factor.covariance = targetCov;
+    factor.determinant = det(targetCov);
+    factor.inverse = pinv(targetCov);
+end
+targetDet = factor.determinant;
+targetInv = factor.inverse;
+sourceDet = det(sourceCov);
+sourceInv = pinv(sourceCov);
+
+forwardTrace = algorithm.getTrace(sourceInv, targetCov);
+forwardMean = algorithm.getMul(target, source, archive, width, sourceInv);
+if targetDet < 1e-3, targetDet = 0.001; end
+if sourceDet < 1e-3, sourceDet = 0.001; end
+forward = abs(0.5 * (forwardTrace + forwardMean - width + log(sourceDet / targetDet)));
+reverseTrace = algorithm.getTrace(targetInv, sourceCov);
+reverseMean = algorithm.getMul(source, target, archive, width, targetInv);
+reverse = abs(0.5 * (reverseTrace + reverseMean - width + log(targetDet / sourceDet)));
+value = 0.5 * (forward + reverse);
 end

@@ -37,7 +37,7 @@ methods
 
     function run(Algo, Prob)
         % Initialization
-        population = Initialization(Algo, Prob, Individual_PSO);
+        population = initializePopulations(Algo, Prob, Individual_PSO);
 
         while Algo.notTerminated(Prob, population)
             for t = 1:Prob.T
@@ -45,7 +45,7 @@ methods
                 rnd_idx = randperm(Prob.N);
                 loser = rnd_idx(1:end / 2);
                 winner = rnd_idx(end / 2 + 1:end);
-                [~, replace] = Selection_Tournament(population{t}(winner), population{t}(loser));
+                [~, replace] = replacePairwise(population{t}(winner), population{t}(loser));
                 temp = loser(replace);
                 loser(replace) = winner(replace);
                 winner(replace) = temp;
@@ -68,7 +68,7 @@ methods
             % Position update
             pop_loser(i).Dec = pop_loser(i).Dec + pop_loser(i).V;
 
-            pop_loser(i).Dec = BoundaryClip(pop_loser(i).Dec);
+            pop_loser(i).Dec = clipNormalizedDecisions(pop_loser(i).Dec);
         end
     end
 end

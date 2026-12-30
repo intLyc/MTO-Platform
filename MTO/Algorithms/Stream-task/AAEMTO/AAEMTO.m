@@ -135,7 +135,7 @@ methods (Access = protected)
             batch = parent; k = 1;
             for j = 1:Prob.T
                 for i = 1:n(j)
-                    batch(k).Dec = DE_Crossover(K(k).Dec, parent(k).Dec, Algo.CR);
+                    batch(k).Dec = binomialCrossover(K(k).Dec, parent(k).Dec, Algo.CR);
                     context.Sources(k) = j; k = k + 1;
                 end
             end
@@ -186,7 +186,7 @@ methods
             A(A == i) = []; x1 = A(1); x2 = A(2); x3 = A(3);
 
             offspring(i).Dec = population(x1).Dec + population(i).F * (population(x2).Dec - population(x3).Dec);
-            offspring(i).Dec = DE_Crossover(offspring(i).Dec, population(i).Dec, population(i).CR);
+            offspring(i).Dec = binomialCrossover(offspring(i).Dec, population(i).Dec, population(i).CR);
 
             rand_Dec = rand(1, length(offspring(i).Dec));
             offspring(i).Dec(offspring(i).Dec > 1) = rand_Dec(offspring(i).Dec > 1);

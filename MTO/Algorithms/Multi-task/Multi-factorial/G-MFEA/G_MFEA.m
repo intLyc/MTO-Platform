@@ -159,7 +159,7 @@ methods
 
             if (population(p1).MFFactor == population(p2).MFFactor)
                 % crossover
-                [offspring(count).Dec, offspring(count + 1).Dec] = GA_Crossover(population(p1).Dec, population(p2).Dec, Algo.MuC);
+                [offspring(count).Dec, offspring(count + 1).Dec] = simulatedBinaryCrossover(population(p1).Dec, population(p2).Dec, Algo.MuC);
                 % imitation
                 p = [p1, p2];
                 offspring(count).MFFactor = population(p(randi(2))).MFFactor;
@@ -168,7 +168,7 @@ methods
                 TDec1 = population(p1).Dec + transfer{population(p1).MFFactor, population(p2).MFFactor};
                 TDec2 = population(p2).Dec + transfer{population(p2).MFFactor, population(p1).MFFactor};
                 % crossover
-                [offspring(count).Dec, offspring(count + 1).Dec] = GA_Crossover(TDec1, TDec2, Algo.MuC);
+                [offspring(count).Dec, offspring(count + 1).Dec] = simulatedBinaryCrossover(TDec1, TDec2, Algo.MuC);
                 offspring(count).Dec = offspring(count).Dec - transfer{population(p1).MFFactor, population(p2).MFFactor};
                 offspring(count + 1).Dec = offspring(count + 1).Dec - transfer{population(p2).MFFactor, population(p1).MFFactor};
                 % imitation
@@ -177,14 +177,14 @@ methods
                 offspring(count + 1).MFFactor = population(p(randi(2))).MFFactor;
             else
                 % mutation
-                offspring(count).Dec = GA_Mutation(population(p1).Dec, Algo.MuM);
-                offspring(count + 1).Dec = GA_Mutation(population(p2).Dec, Algo.MuM);
+                offspring(count).Dec = polynomialMutation(population(p1).Dec, Algo.MuM);
+                offspring(count + 1).Dec = polynomialMutation(population(p2).Dec, Algo.MuM);
                 % imitation
                 offspring(count).MFFactor = population(p1).MFFactor;
                 offspring(count + 1).MFFactor = population(p2).MFFactor;
             end
             for x = count:count + 1
-                offspring(x).Dec = BoundaryClip(offspring(x).Dec);
+                offspring(x).Dec = clipNormalizedDecisions(offspring(x).Dec);
             end
             count = count + 2;
         end

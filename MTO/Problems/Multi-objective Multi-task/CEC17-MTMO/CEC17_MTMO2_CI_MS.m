@@ -54,7 +54,7 @@ methods
         optimum{1}(:, 1) = linspace(0, 1, N)';
         optimum{1}(:, 2) = 1 - optimum{1}(:, 1).^2;
 
-        optimum{2} = UniformPoint(N, M);
+        optimum{2} = generateUniformPoints(N, M);
         optimum{2} = optimum{2} ./ repmat(sqrt(sum(optimum{2}.^2, 2)), 1, M);
     end
 end

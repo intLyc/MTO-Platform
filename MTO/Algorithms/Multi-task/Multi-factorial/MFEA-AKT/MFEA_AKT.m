@@ -130,7 +130,7 @@ methods
                 p = [p1, p2];
                 if (population(p1).MFFactor == population(p2).MFFactor)
                     % crossover
-                    [offspring(count).Dec, offspring(count + 1).Dec] = GA_Crossover(population(p1).Dec, population(p2).Dec, Algo.MuC);
+                    [offspring(count).Dec, offspring(count + 1).Dec] = simulatedBinaryCrossover(population(p1).Dec, population(p2).Dec, Algo.MuC);
                     offspring(count).CXFactor = population(p1).CXFactor;
                     offspring(count + 1).CXFactor = population(p2).CXFactor;
                     offspring(count).isTran = 0;
@@ -156,14 +156,14 @@ methods
                 end
             else
                 % mutation
-                offspring(count).Dec = GA_Mutation(population(p1).Dec, Algo.MuM);
-                offspring(count + 1).Dec = GA_Mutation(population(p2).Dec, Algo.MuM);
+                offspring(count).Dec = polynomialMutation(population(p1).Dec, Algo.MuM);
+                offspring(count + 1).Dec = polynomialMutation(population(p2).Dec, Algo.MuM);
                 % imitation
                 offspring(count).MFFactor = population(p1).MFFactor;
                 offspring(count + 1).MFFactor = population(p2).MFFactor;
             end
             for x = count:count + 1
-                offspring(x).Dec = BoundaryClip(offspring(x).Dec);
+                offspring(x).Dec = clipNormalizedDecisions(offspring(x).Dec);
             end
             count = count + 2;
         end
@@ -188,7 +188,7 @@ methods
                 OffDec1 = Algo.BLXACrossover(ParDec1, ParDec2, a);
                 OffDec2 = Algo.BLXACrossover(ParDec2, ParDec1, a);
             case 6
-                [OffDec1, OffDec2] = GA_Crossover(ParDec1, ParDec2, Algo.MuC);
+                [OffDec1, OffDec2] = simulatedBinaryCrossover(ParDec1, ParDec2, Algo.MuC);
         end
     end
 

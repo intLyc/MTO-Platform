@@ -2,14 +2,16 @@
 
 [← README](../README.md) · [Algorithms](Algorithms.md) · [Metrics](Metrics.md)
 
-**435 problem classes · 44 suites / variants · 7 categories**
+**436 problem classes · 45 suites / variants · 7 categories**
+
+Use `mto_list('Problems')` to look up MATLAB class names and labels. The totals count each class and suite once. `MGA_DSM_GTOP` and `PKACP` appear in both the multitask and many-task categories.
 
 ## Contents
 
 | Category | Suites / variants | Problem classes |
 | :-- | --: | --: |
 | [Single-objective multitask optimization](#single-objective-multitask-optimization) | 12 | 119 |
-| [Single-objective many-task optimization](#single-objective-many-task-optimization) | 9 | 38 |
+| [Single-objective many-task optimization](#single-objective-many-task-optimization) | 10 | 39 |
 | [Single-objective stream-task optimization](#single-objective-stream-task-optimization) | 4 | 21 |
 | [Single-objective single-task optimization](#single-objective-single-task-optimization) | 8 | 179 |
 | [Multiobjective multitask optimization](#multiobjective-multitask-optimization) | 10 | 55 |
@@ -106,7 +108,7 @@
 <tr>
 <td>2023</td>
 <td><a href="../MTO/Problems/Real-world%20Applications/Parameter%20Extraction%20of%20Photovoltaic%20Models/PEPVM.m">PEPVM</a> (ECM / INS / ESWA)</td>
-<td><a href="../MTO/Problems/Real-world%20Applications/Parameter%20Extraction%20of%20Photovoltaic%20Models/PEPVM.m">1 class</a></td>
+<td><a href="../MTO/Problems/Real-world%20Applications/Parameter%20Extraction%20of%20Photovoltaic%20Models/PEPVM.m" title="Multi-task · Single-objective · None/Competitive"><code>PEPVM</code></a></td>
 <td>T=3; D=5/7/5</td>
 <td><strong>Application</strong> · unconstrained / competitive<br>Photovoltaic parameter extraction; ordinary/competitive modes.</td>
 <td><a href="https://doi.org/10.1016/j.enconman.2019.112443" title="An Enhanced Adaptive Differential Evolution Algorithm for Parameter Extraction of Photovoltaic Models">Link</a><br><a href="https://doi.org/10.1016/j.ins.2022.10.099" title="Multitasking Optimization via an Adaptive Solver Multitasking Evolutionary Framework">Link</a><br><a href="https://doi.org/10.1016/j.eswa.2023.119550" title="Evolutionary Competitive Multitasking Optimization Via Improved Adaptive Differential Evolution">Link</a></td>
@@ -167,7 +169,7 @@
 <tr>
 <td>2023</td>
 <td><a href="../MTO/Problems/Real-world%20Applications/Planar%20Kinematic%20Arm%20Control%20Problem/PKACP.m">PKACP</a> (TEVC)</td>
-<td><a href="../MTO/Problems/Real-world%20Applications/Planar%20Kinematic%20Arm%20Control%20Problem/PKACP.m">1 class</a></td>
+<td><a href="../MTO/Problems/Real-world%20Applications/Planar%20Kinematic%20Arm%20Control%20Problem/PKACP.m" title="Multi-task/Many-task · Single-objective · None"><code>PKACP</code></a></td>
 <td>Configurable T/D</td>
 <td><strong>Application</strong> · unconstrained<br>Planar kinematic arm control; defaults T=20, D=20.</td>
 <td><a href="https://doi.org/10.1109/TEVC.2022.3210783" title="A Bi-Objective Knowledge Transfer Framework for Evolutionary Many-Task Optimization">Link</a><br><a href="https://doi.org/10.1109/TEVC.2021.3107435" title="Evolutionary Multi-Task Optimization with Adaptive Knowledge Transfer">Link</a></td>
@@ -293,7 +295,7 @@
 <tr>
 <td>2022</td>
 <td><a href="../MTO/Problems/Real-world%20Applications/Sensor%20Coverage%20Problem/SCP.m">SCP</a> (GPEM / TEVC)</td>
-<td><a href="../MTO/Problems/Real-world%20Applications/Sensor%20Coverage%20Problem/SCP.m">1 class</a></td>
+<td><a href="../MTO/Problems/Real-world%20Applications/Sensor%20Coverage%20Problem/SCP.m" title="Multi-task · Single-objective · None/Competitive"><code>SCP</code></a></td>
 <td>Configurable T/D</td>
 <td><strong>Application</strong> · unconstrained / competitive<br>Variable-length sensor coverage.</td>
 <td><a href="https://doi.org/10.1109/TEVC.2022.3141819" title="Evolutionary Competitive Multitasking Optimization">Link</a></td>
@@ -416,11 +418,51 @@
 </thead>
 <tbody>
 <tr>
+<td>2027</td>
+<td><a href="../MTO/Problems/Policy%20Search/MaT-Brax/MaT_Brax.m">MaT-Brax</a> (ICLR / NeurIPS Datasets and Benchmarks)</td>
+<td><a href="../MTO/Problems/Policy%20Search/MaT-Brax/MaT_Brax.m" title="Many-task · Single-objective · None"><code>MaT_Brax</code></a></td>
+<td>T=10, D depends on the environment and network</td>
+<td><strong>Policy search</strong> · unconstrained<br>Continuous control with vectorized Brax rollouts and online observation normalization. <a href="../MTO/Problems/Policy%20Search/MaT-Brax/Readme.md">Python setup</a></td>
+<td><a href="https://openreview.net/forum?id=aMg25b6WKq" title="Consensus Accelerates Evolution: Black-Box Many-Task Optimization via Information-Geometric Consensus">Link</a><br><a href="https://github.com/google/brax" title="Brax - A Differentiable Physics Engine for Large Scale Rigid Body Simulation">Brax</a></td>
+<td>
+<details>
+<summary>BibTeX · ICLR · 2027</summary>
+
+```bibtex
+@inproceedings{Li2027GemNES,
+  title      = {Consensus Accelerates Evolution: Black-Box Many-Task Optimization via Information-Geometric Consensus},
+  author     = {Li, Yanchi and Liu, Jiao and Gong, Wenyin and Gu, Qiong and Han, Honggui and Ong, Yew-Soon},
+  booktitle  = {International Conference on Learning Representations},
+  year       = {2027},
+  note       = {Accepted},
+  url        = {https://openreview.net/forum?id=aMg25b6WKq},
+}
+```
+
+</details>
+<details>
+<summary>BibTeX · NeurIPS Datasets and Benchmarks · 2021</summary>
+
+```bibtex
+@inproceedings{brax2021github,
+  title      = {Brax - A Differentiable Physics Engine for Large Scale Rigid Body Simulation},
+  author     = {C. Daniel Freeman and Erik Frey and Anton Raichuk and Sertan Girgin and Igor Mordatch and Olivier Bachem},
+  booktitle  = {Proceedings of the Neural Information Processing Systems Track on Datasets and Benchmarks},
+  year       = {2021},
+  volume     = {1},
+  url        = {https://github.com/google/brax},
+}
+```
+
+</details>
+</td>
+</tr>
+<tr>
 <td>2026</td>
 <td><a href="../MTO/Problems/Policy%20Search/MaT-Gym/MaT_Gym.m">MaT-Gym</a> (ICML)</td>
-<td><a href="../MTO/Problems/Policy%20Search/MaT-Gym/MaT_Gym.m">1 class</a></td>
-<td>Environment-dependent T/D</td>
-<td><strong>Policy search</strong> · unconstrained<br>Gymnasium policy search; Python dependencies in the local README.</td>
+<td><a href="../MTO/Problems/Policy%20Search/MaT-Gym/MaT_Gym.m" title="Many-task · Single-objective · None"><code>MaT_Gym</code></a></td>
+<td>T=18, D depends on the environment and network</td>
+<td><strong>Policy search</strong> · unconstrained<br>Gymnasium control tasks with discrete or continuous actions. <a href="../MTO/Problems/Policy%20Search/MaT-Gym/Readme.md">Python setup</a></td>
 <td><a href="https://openreview.net/forum?id=lkGnJhXUNu" title="Breaking Multi-Task Curse: Reward-Weighted Evolution for Black-Box Many-Task Optimization">Link</a></td>
 <td>
 <details>
@@ -473,7 +515,7 @@
 <tr>
 <td>2025</td>
 <td><a href="../MTO/Problems/Real-world%20Applications/Global%20Trajectory%20Optimization/MGA_DSM_GTOP.m">MGA-DSM-GTOP</a> (KBS)</td>
-<td><a href="../MTO/Problems/Real-world%20Applications/Global%20Trajectory%20Optimization/MGA_DSM_GTOP.m">1 class</a></td>
+<td><a href="../MTO/Problems/Real-world%20Applications/Global%20Trajectory%20Optimization/MGA_DSM_GTOP.m" title="Multi-task/Many-task · Single-objective · None"><code>MGA_DSM_GTOP</code></a></td>
 <td>Default T=5; case-dependent D</td>
 <td><strong>Application</strong> · unconstrained<br>Spacecraft trajectory optimization, including deep-space maneuvers.</td>
 <td><a href="https://doi.org/10.1016/j.knosys.2025.113824" title="Scenario-based self-learning transfer framework for multi-task optimization problems">Link</a></td>
@@ -544,7 +586,7 @@
 <tr>
 <td>2023</td>
 <td><a href="../MTO/Problems/Real-world%20Applications/Planar%20Kinematic%20Arm%20Control%20Problem/PKACP.m">PKACP</a> (TEVC)</td>
-<td><a href="../MTO/Problems/Real-world%20Applications/Planar%20Kinematic%20Arm%20Control%20Problem/PKACP.m">1 class</a></td>
+<td><a href="../MTO/Problems/Real-world%20Applications/Planar%20Kinematic%20Arm%20Control%20Problem/PKACP.m" title="Multi-task/Many-task · Single-objective · None"><code>PKACP</code></a></td>
 <td>Configurable T/D</td>
 <td><strong>Application</strong> · unconstrained<br>Planar kinematic arm control; defaults T=20, D=20.</td>
 <td><a href="https://doi.org/10.1109/TEVC.2022.3210783" title="A Bi-Objective Knowledge Transfer Framework for Evolutionary Many-Task Optimization">Link</a><br><a href="https://doi.org/10.1109/TEVC.2021.3107435" title="Evolutionary Multi-Task Optimization with Adaptive Knowledge Transfer">Link</a></td>
@@ -588,7 +630,7 @@
 <tr>
 <td>2020</td>
 <td><a href="../MTO/Problems/Multi-task/Many-task%20CEC-SO/MaT_CEC20_RWCO.m">MaT-CEC20-RWCO</a> (SWEVO)</td>
-<td><a href="../MTO/Problems/Multi-task/Many-task%20CEC-SO/MaT_CEC20_RWCO.m">1 class</a></td>
+<td><a href="../MTO/Problems/Multi-task/Many-task%20CEC-SO/MaT_CEC20_RWCO.m" title="Many-task · Single-objective · Constrained"><code>MaT_CEC20_RWCO</code></a></td>
 <td>T=42; case-dependent D</td>
 <td><strong>Benchmark</strong> · constrained<br>Aggregates 42 real-world cases.</td>
 <td><a href="https://doi.org/10.1016/j.swevo.2020.100693" title="A Test-suite of Non-convex Constrained Optimization Problems from the Real-world and Some Baseline Results">Link</a></td>
@@ -661,7 +703,7 @@
 <tr>
 <td>2017</td>
 <td><a href="../MTO/Problems/Multi-task/Many-task%20CEC-SO/MaT_CEC17_SO.m">MaT-CEC17-SO</a> (Tech. Rep.)</td>
-<td><a href="../MTO/Problems/Multi-task/Many-task%20CEC-SO/MaT_CEC17_SO.m">1 class</a></td>
+<td><a href="../MTO/Problems/Multi-task/Many-task%20CEC-SO/MaT_CEC17_SO.m" title="Many-task · Single-objective · None"><code>MaT_CEC17_SO</code></a></td>
 <td>T=87; D=10/30/50</td>
 <td><strong>Benchmark</strong> · unconstrained<br>Aggregates 29 CEC17 functions at three dimensions.</td>
 <td>—</td>
@@ -696,7 +738,7 @@
 <tr>
 <td>2026</td>
 <td><a href="../MTO/Problems/Stream-task/AMaTSO10/AMaTSO10.m">AMaTSO10</a> (TSMC-S)</td>
-<td><a href="../MTO/Problems/Stream-task/AMaTSO10/AMaTSO10.m">1 class</a></td>
+<td><a href="../MTO/Problems/Stream-task/AMaTSO10/AMaTSO10.m" title="Many-task · Single-objective · None · Stream"><code>AMaTSO10</code></a></td>
 <td>T=10; D=25/50</td>
 <td><strong>Benchmark</strong> · unconstrained<br>Stream; reproducible asynchronous many-task arrivals.</td>
 <td><a href="https://doi.org/10.1109/TSMC.2026.3658328" title="Multitense Knowledge Transfer for Asynchronous Multitasking Optimization">Link</a></td>
@@ -827,7 +869,7 @@
 ```bibtex
 @article{Kumar2022CEC22-SO,
   title      = {Problem Definitions and Evaluation Criteria for the CEC 2022 Special Session and Competition on Single Objective Bound Constrained Numerical Optimization},
-  author     = {Abhishek Kumar and Kenneth V. Price and Ali Wagdy Mohamed and Anas A. Hadi and P. N.Suganthan},
+  author     = {Abhishek Kumar and Kenneth V. Price and Ali Wagdy Mohamed and Anas A. Hadi and P. N. Suganthan},
   year       = {2022},
 }
 ```
@@ -875,7 +917,7 @@
 
 ```bibtex
 @article{Wu2017CEC17-CSO,
-  title      = {Problem Definitions and Evaluation Criteria for the Cec 2017 Competition on Constrained Real-parameter Optimization},
+  title      = {Problem Definitions and Evaluation Criteria for the CEC 2017 Competition on Constrained Real-parameter Optimization},
   author     = {Wu, Guohua and Mallipeddi, Rammohan and Suganthan, Ponnuthurai Nagaratnam},
   journal    = {National University of Defense Technology, Changsha, Hunan, PR China and Kyungpook National University, Daegu, South Korea and Nanyang Technological University, Singapore, Technical Report},
   year       = {2017},
@@ -948,7 +990,7 @@
 
 ```bibtex
 @article{Mallipeddi2010CEC10-CSO,
-  title      = {Problem Definitions and Evaluation Criteria for the Cec 2010 Competition on Constrained Real-parameter Optimization},
+  title      = {Problem Definitions and Evaluation Criteria for the CEC 2010 Competition on Constrained Real-parameter Optimization},
   author     = {Mallipeddi, Rammohan and Suganthan, Ponnuthurai},
   year       = {2010},
   month      = {05},
@@ -999,6 +1041,8 @@
 
 ## Multiobjective multitask optimization
 
+MOSCP, MOSCP2, OPF-CMTMO, OPF-MTMO and SOPM-MTMO supply hypervolume reference points. To compute IGD for these tasks, [provide a reference Pareto front](References.md).
+
 <table>
 <thead>
 <tr><th>Year ↓</th><th>Suite / source</th><th>Classes</th><th>Scale (T tasks; D variables)</th><th>Characteristics</th><th>Publication</th><th>BibTeX</th></tr>
@@ -1034,9 +1078,9 @@
 <tr>
 <td>2025</td>
 <td><a href="../MTO/Problems/Real-world%20Applications/Multiobjective%20Sensor%20Coverage%20Problem/MOSCP2.m">MOSCP2</a> (TEVC)</td>
-<td><a href="../MTO/Problems/Real-world%20Applications/Multiobjective%20Sensor%20Coverage%20Problem/MOSCP2.m">1 class</a></td>
+<td><a href="../MTO/Problems/Real-world%20Applications/Multiobjective%20Sensor%20Coverage%20Problem/MOSCP2.m" title="Multi-task · Multi-objective · None/Competitive"><code>MOSCP2</code></a></td>
 <td>Configurable T/D</td>
-<td><strong>Application</strong> · unconstrained / competitive<br>Sensor coverage.</td>
+<td><strong>Application</strong> · unconstrained / competitive<br>Sensor coverage with 4 tasks by default.</td>
 <td><a href="https://doi.org/10.1109/TEVC.2024.3524508" title="Evolutionary Competitive Multiobjective Multitasking: One-Pass Optimization of Heterogeneous Pareto Solutions">Link</a></td>
 <td>
 <details>
@@ -1174,9 +1218,9 @@
 <tr>
 <td>2024</td>
 <td><a href="../MTO/Problems/Real-world%20Applications/Multiobjective%20Sensor%20Coverage%20Problem/MOSCP.m">MOSCP</a> (GECCO)</td>
-<td><a href="../MTO/Problems/Real-world%20Applications/Multiobjective%20Sensor%20Coverage%20Problem/MOSCP.m">1 class</a></td>
+<td><a href="../MTO/Problems/Real-world%20Applications/Multiobjective%20Sensor%20Coverage%20Problem/MOSCP.m" title="Multi-task · Multi-objective · None/Competitive"><code>MOSCP</code></a></td>
 <td>Configurable T/D</td>
-<td><strong>Application</strong> · unconstrained / competitive<br>Sensor coverage; ordinary/competitive modes.</td>
+<td><strong>Application</strong> · unconstrained / competitive<br>Sensor coverage with 5 tasks by default.</td>
 <td><a href="https://doi.org/10.1145/3638529.3653989" title="Transfer Search Directions Among Decomposed Subtasks for Evolutionary Multitasking in Multiobjective Optimization">Link</a></td>
 <td>
 <details>
@@ -1265,7 +1309,6 @@
   author     = {Yuan, Yuan and Ong, Yew-Soon and Feng, Liang and Qin, A Kai and Gupta, Abhishek and Da, Bingshui and Zhang, Qingfu and Tan, Kay Chen and Jin, Yaochu and Ishibuchi, Hisao},
   journal    = {arXiv preprint arXiv:1706.02766},
   year       = {2017},
-  file       = {:Yuan2017CEC2017-MTMO - Evolutionary Multitasking for Multiobjective Continuous Optimization_ Benchmark Problems, Performance Metrics and Baseline Results.pdf:PDF},
 }
 ```
 

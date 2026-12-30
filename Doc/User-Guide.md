@@ -16,17 +16,17 @@ Use the [JSON interface](./Agent.md) for automation and the [application API](./
 ```matlab
 mto_setup();
 p = struct('Name','CMT1','N',16,'maxFE',384);
-D = mto_run({'MFEA','MFDE'},p,'Reps',3,'Global_Seed',2333);
+D = mto_run({'MFEA','MFDE'},p,'Reps',3,'GlobalSeed',2333);
 check = mto_replay(D,'Algorithms',1,'Reps',1);
 disp(check.Matched);
 ```
 
-Existing command-line calls still work.
+Use [run options](Command-Line.md#run-options) such as `Parallel` and `GlobalSeed` in new scripts. Existing calls using `Par_Flag`, `Global_Seed` or positional arguments still work. Keep the existing property names in custom subclasses. If a solver or callback reads earlier generations, [enable full history](Migration-1x.md#access-earlier-generations) in its constructor.
 
 ```matlab
 mto({MFEA, MFDE},{CMT1, CMT2})
 mto({MFEA, MFDE},{CMT1, CMT2}, 5, true, 100, false, 'MTOData.mat', 2333)
-mto({MFEA, MFDE},{CMT1, CMT2}, 'Reps', 5, 'Par_Flag', true)
+mto({MFEA, MFDE},{CMT1, CMT2}, 'Reps', 5, 'Parallel', true)
 ```
 
 ### Add Your Algorithm
@@ -46,28 +46,39 @@ function run(Algo, Prob)
 
 4. Refer to `MFEA` or `MO-MFEA` implementations for guidance.
 
+The existing `Evaluation` and `notTerminated` methods remain extension points. New implementations can use `evaluatePopulation` to evaluate normalized decisions and `recordAndCheckProgress` to record the generation and test termination. `hasEvaluationBudget` only checks the total FE limit. MToP 2.0 keeps deprecated 1.x helpers in [Compatibility](../MTO/Compatibility/). These names will be removed in a future release. Run `mto_setup()` after updating and use the [migration table](Migration-1x.md#shared-functions) to replace them.
+
+Inspect `ParameterSchema` from `mto_info` before passing named settings. A class can use `ParameterKeys` to keep stable keys when editing its labels. In a batch edit, an explicit `maxFE` takes precedence over the budget derived from a change in dimension. Omitting it keeps the problem's automatic rule.
+
 ### Add Your Problem
 
-1. Inherit the **Problem.m** class in the `Problem` folder.
-2. Implement the method:
+1. Inherit [Problem](../MTO/Problems/Problem.m) in the `Problems` folder.
+2. Initialize the object's task properties in this method.
 
 ```matlab
-function Tasks = setTasks()
+function setTasks(Prob)
 ```
 
-1. Add labels in the second line:
+3. Add labels in the second line.
 
 ```
 <Multi-task/Many-task/Single-task> <Multi-objective/Single-objective> <None/Competitive/Constrained>
 ```
 
-4. Refer to `CEC17_MTSO` or `MTMO_Instance1` for examples.
+4. See `MTMO_Instance1` for an example. A multi-objective problem can supply a known front in `getOptimum`, a fixed HV point in `getRefPoint`, both or neither. See [upgrading a 1.x class](Migration-1x.md).
 
 ### Add Your Metric
 
-1. Inherit the **Metric.m** class in the `Metric` folder.
-2. Add labels in the second line: `<Metric>`
-3. Refer to `Obj.m` and `IGD.m` implementations.
+1. Create a function in `MTO/Metrics` with the signature `result = MetricName(MTOData, varargin)`.
+2. Use the applicable catalog tags on the second line. Follow `Obj.m` or `IGD.m` and the [metric implementation guide](../MTO/Metrics/README.md).
+
+### Choose a reference
+
+For historical data with valid saved points, choose **HV-RefPoint** directly. Empty function handles do not require a separate reference file. A fixed-point-only problem can inherit `HVPointProblem` and implement `getRefPoint` once.
+
+For a standard four-task MOSCP2 archive, **Load reference...** accepts [MOSCP2-Reference.json](Examples/MOSCP2-Reference.json) to recalculate fixed HV from saved populations. It sets T3 and T4 to `[110,70]` and leaves the first two tasks unchanged. [New experiments](References.md#sensor-coverage-problems) already use these points.
+
+Test selects IGD when every task has a known front, fixed-point HV when all points are usable, and pooled HV otherwise. Population plots remain available without a known front. In Experiment, the performance metric menu filters unsupported metrics even after loading an old cache. Use **Set HV point...**, **Load reference...** or **Clear reference** for analysis settings. Saved data retains its archived reference. See [examples and diagnostics](References.md).
 
 ---
 
@@ -134,12 +145,14 @@ function Tasks = setTasks()
    * Statistical test: None, Wilcoxon, Friedman
    * Wilcoxon tests use individual runs to assess significance. For significant results, `+` and `-` indicate a better or worse table statistic than Base, respectively. The comparison uses values before formatting and the mean for Mean&Std. Ties and non-significant results show `=`. Undefined tests have no symbol.
    * Highlight data: None, Highlight best, Highlight best & worst
-   * Click **Save** to save table data
+   * Click **Save** to export a table. With **Save Dec** enabled during the run, **Best Dec/PopDecs (mat)** exports the decisions of the best measured run per row. The selected metric determines whether to minimize or maximize.
+   * Select the table cells again after changing metrics or loading data. For a score-only archive, MToP tries to reconstruct missing plots from the recorded results. If it cannot verify the scores, it keeps the table and explains why the plot is unavailable.
 
 6. **Read / Save Data**
 
-   * Click **Save Data** to store experiment results
-   * Click **Load Data** to read saved data
+   * Click **Save Data** to store experiment results. For large MAT files, allow disk space for a temporary copy and enough RAM to load the full experiment.
+   * Click **Load Data** to read saved data.
+   * Open, save, export and reference selection share the last confirmed directory. Cancel leaves it unchanged. MToP starts in `MTO` when no previous directory is available. MToP hides its window while the standard MATLAB file dialog is open and restores it when you select a file or cancel.
 
 ### 3. Data Process Module
 
@@ -154,6 +167,8 @@ function Tasks = setTasks()
 Load existing and new `MTOData` files together. The GUI merges in tree order and aligns matching settings on the other axes. If only part of the experiment overlaps, the tree shows separate groups and their input numbers. All groups can be saved, split or combined again. For example, merging algorithms with 20 and 30 repetitions produces a joint group of 20 and a separate group of 10.
 
 The GUI samples combined histories down to the shortest length in each group. Keep the originals or use [the command-line option to keep all checkpoints](./Command-Line.md#combine-runs-across-versions). When only some runs saved decisions, splitting out those runs restores their decisions.
+
+Absolute scores such as `HV_RefPoint` follow their measured runs. If only some files contain a metric, `Meta.PartialMetrics` keeps the available blocks until a split isolates a complete comparison. This also preserves any curves and Pareto populations available for only part of a table. Relative metrics such as pooled HV and rankings require a new calculation. Splitting or merging repetitions also recomputes the feasible rate from the applicable runs.
 
 To record extra settings and specified seeds in new GUI runs, use `setpref('MToP','SaveMeta',true)`. This preference persists across sessions and defaults to off. Set it to `false` to disable it.
 

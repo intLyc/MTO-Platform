@@ -44,7 +44,7 @@ methods
 
     function run(Algo, Prob)
         % Initialization
-        population = Initialization(Algo, Prob, Individual);
+        population = initializePopulations(Algo, Prob, Individual);
         epsilon = zeros(1, Prob.T); % Parameter of the anomaly detection model
 
         while Algo.notTerminated(Prob, population)
@@ -73,7 +73,7 @@ methods
                     for i = 1:size(tfsol, 1)
                         c = Individual();
                         c.Dec = tfsol(i, :);
-                        c.Dec = BoundaryClip(c.Dec);
+                        c.Dec = clipNormalizedDecisions(c.Dec);
                         transfer_pop = [transfer_pop, c];
                     end
 
@@ -81,7 +81,7 @@ methods
                     offspring = Algo.Evaluation(offspring, Prob, t);
                     transfer_pop = Algo.Evaluation(transfer_pop, Prob, t);
                     % Selection
-                    [population{t}, rank] = Selection_Elit(population{t}, [offspring, transfer_pop]);
+                    [population{t}, rank] = selectEliteSurvivors(population{t}, [offspring, transfer_pop]);
                     succ_num = sum(rank(1:length(population{t})) > length(population{t}) + length(offspring));
                     % Parameter adaptation strategy via elitism
                     epsilon(t) = succ_num ./ size(tfsol, 1);
@@ -89,7 +89,7 @@ methods
                     % Evaluation
                     offspring = Algo.Evaluation(offspring, Prob, t);
                     % Selection
-                    population{t} = Selection_Elit(population{t}, offspring);
+                    population{t} = selectEliteSurvivors(population{t}, offspring);
                 end
             end
         end
@@ -104,10 +104,10 @@ methods
             offspring(count) = population(p1);
             offspring(count + 1) = population(p2);
 
-            [offspring(count).Dec, offspring(count + 1).Dec] = GA_Crossover(population(p1).Dec, population(p2).Dec, Algo.MuC);
+            [offspring(count).Dec, offspring(count + 1).Dec] = simulatedBinaryCrossover(population(p1).Dec, population(p2).Dec, Algo.MuC);
 
-            offspring(count).Dec = GA_Mutation(offspring(count).Dec, Algo.MuM);
-            offspring(count + 1).Dec = GA_Mutation(offspring(count + 1).Dec, Algo.MuM);
+            offspring(count).Dec = polynomialMutation(offspring(count).Dec, Algo.MuM);
+            offspring(count + 1).Dec = polynomialMutation(offspring(count + 1).Dec, Algo.MuM);
 
             swap_indicator = (rand(1, length(population(p1).Dec)) < 0.5);
             temp = offspring(count).Dec(swap_indicator);
@@ -115,7 +115,7 @@ methods
             offspring(count + 1).Dec(swap_indicator) = temp;
 
             for x = count:count + 1
-                offspring(x).Dec = BoundaryClip(offspring(x).Dec);
+                offspring(x).Dec = clipNormalizedDecisions(offspring(x).Dec);
             end
             count = count + 2;
         end

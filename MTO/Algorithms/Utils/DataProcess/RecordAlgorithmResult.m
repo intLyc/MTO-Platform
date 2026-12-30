@@ -1,7 +1,10 @@
 function RecordAlgorithmResult(Algo, Prob, Pop)
 % Record lightweight generation data and full FE-checkpoint data
 
-gen = Algo.Gen;
+% Overwriting the latest slot keeps legacy population padding and RNG
+% draws intact. Result_Buffer holds the requested FE checkpoints.
+gen = 1;
+if Algo.KeepAllHistory, gen = Algo.Gen; end
 isSingleObj = max(Prob.M) == 1;
 checkpointSlots = getCheckpointSlots(Algo, Prob);
 recordCheckpoint = ~isempty(checkpointSlots);

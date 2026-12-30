@@ -4,12 +4,27 @@
 
 **23 metrics · 2 categories**
 
+`Run_Time` appears in both tables and also carries the `Many-objective` label. Each metric counts once in the total. `Reps` displays the repetition count and has no metric entry.
+
 ## Contents
 
 | Category | Metrics |
 | :-- | --: |
 | [Single-objective metrics](#single-objective-metrics) | 10 |
 | [Multiobjective metrics](#multiobjective-metrics) | 14 |
+
+Task support and constraint labels describe the problem types each metric accepts. Direction indicates which score is better. Search the [catalog](Command-Line.md) by label with `mto_list` and check a metric's reference requirements with `mto_info`.
+
+```matlab
+mto_setup();
+entries = mto_list('Metrics','Task','Multi-task','Objective','Multi-objective');
+disp({entries.Name});
+metric = mto_info('HV_RefPoint','Metrics');
+disp(metric.ReferenceRequirement);  % 'point'
+```
+
+- **Absolute** scores use a fixed evaluation rule. [Split, Merge and Reduce](Command-Line.md#combine-runs-across-versions) preserve compatible measurements, including saved `HV_RefPoint` scores. Changing the repetitions requires a fresh `FR` summary.
+- **Relative** scores depend on the comparison set. Recompute them after processing. Each `_MTS` metric standardizes its base score across algorithms and runs separately for each task and checkpoint, then averages the z-scores across tasks.
 
 ## Single-objective metrics
 
@@ -24,7 +39,7 @@
 <td>multitask / many-task</td>
 <td>Minimize ↓</td>
 <td>Across tasks · absolute<br>competitive</td>
-<td>Minimum task objective at each checkpoint; infeasible values are masked.</td>
+<td>Minimum feasible task objective at each checkpoint. An all-infeasible checkpoint yields NaN.</td>
 <td><a href="https://doi.org/10.1109/TEVC.2022.3141819" title="Evolutionary Competitive Multitasking Optimization">Link</a></td>
 <td>
 <details>
@@ -52,7 +67,7 @@
 <td>multitask / many-task</td>
 <td>Minimize ↓</td>
 <td>Across tasks · relative<br>unconstrained / constrained</td>
-<td>Mean per-task objective z-score across algorithms and runs at each checkpoint.</td>
+<td>Mean of the task z-scores for <code>Obj</code>.</td>
 <td><a href="https://arxiv.org/abs/1706.03470" title="Evolutionary Multitasking for Single-objective Continuous Optimization: Benchmark Problems, Performance Metric, and Baseline Results">Link</a></td>
 <td>
 <details>
@@ -86,7 +101,7 @@
 <td>Single-task / multitask / many-task</td>
 <td>Maximize ↑</td>
 <td>Per task, across runs · absolute<br>constrained</td>
-<td>Fraction of runs with a feasible final result for each task.</td>
+<td>Fraction of runs with final <code>CV ≤ 0</code> for each task.</td>
 <td>—</td>
 <td>—</td>
 </tr>
@@ -96,7 +111,7 @@
 <td>Single-task / multitask / many-task</td>
 <td>Minimize ↓</td>
 <td>Per task · absolute<br>unconstrained / constrained</td>
-<td>Recorded objective value; infeasible checkpoints are NaN.</td>
+<td>Recorded objective value. Checkpoints with <code>CV &gt; 0</code> yield NaN.</td>
 <td>—</td>
 <td>—</td>
 </tr>
@@ -106,7 +121,7 @@
 <td>multitask / many-task</td>
 <td>Minimize ↓</td>
 <td>Across tasks · absolute<br>unconstrained / constrained</td>
-<td>Arithmetic mean across task objectives at each checkpoint; infeasible values are masked.</td>
+<td>Arithmetic mean of task objectives at each checkpoint. An infeasible task makes the mean NaN.</td>
 <td>—</td>
 <td>—</td>
 </tr>
@@ -116,7 +131,7 @@
 <td>multitask / many-task</td>
 <td>Maximize ↑</td>
 <td>Across tasks and runs · relative<br>unconstrained / constrained</td>
-<td>Number of tasks with the best mean final feasible objective across algorithms; tied best values count.</td>
+<td>Counts tasks with the lowest mean final objective over feasible runs. Each tied winner gets credit. Tasks with no feasible runs are skipped.</td>
 <td>—</td>
 <td>—</td>
 </tr>
@@ -126,7 +141,7 @@
 <td>Single-task / multitask / many-task</td>
 <td>Maximize ↑</td>
 <td>Per task · absolute<br>unconstrained / constrained</td>
-<td>Negated objective value for maximization reporting; infeasible checkpoints are NaN.</td>
+<td>Negates <code>Obj</code> for maximization reporting and preserves infeasible values as NaN.</td>
 <td>—</td>
 <td>—</td>
 </tr>
@@ -136,7 +151,7 @@
 <td>multitask / many-task</td>
 <td>Minimize ↓</td>
 <td>Across tasks · relative<br>unconstrained / constrained</td>
-<td>Mean task objective after per-task min–max normalization over all algorithms, runs and checkpoints.</td>
+<td>Mean of <code>Obj</code> across tasks after per-task min–max normalization over all algorithms, runs and checkpoints.</td>
 <td>—</td>
 <td>—</td>
 </tr>
@@ -157,6 +172,14 @@
 
 ## Multiobjective metrics
 
+Use `[~,info] = mto_reference(D)` to [check the references](References.md) in a problem or archive. Multiobjective quality metrics evaluate feasible nondominated solutions. Competitive metrics (`_CMT`) pool tasks within a problem and require comparable objectives in the same order and units.
+
+- **Known front** (`front`). IGD, IGD+ (`IGDp`) and their derivatives require a known Pareto front for every task. A fixed HV point alone cannot establish a front.
+- **Fixed point** (`point`). `HV_RefPoint` requires one usable `HVPoint` per task. A front and a point can be supplied independently.
+- **Pooled results** (`pooled`). `HV`, `HV_MTS`, `HV_CMT`, `Spread` and `Spread_CMT` derive bounds or extremes from final feasible solutions pooled across algorithms and runs.
+
+The [HV implementation](../MTO/Metrics/Multi-objective/Utils/getHV.m) computes exact volumes for up to four objectives and uses Monte Carlo sampling for five or more.
+
 <table>
 <thead>
 <tr><th>Year ↓</th><th>Metric / source</th><th>Task support</th><th>Direction</th><th>Result / constraints</th><th>Description</th><th>Publication</th><th>BibTeX</th></tr>
@@ -168,7 +191,7 @@
 <td>multitask / many-task</td>
 <td>Maximize ↑</td>
 <td>Pooled task front · relative<br>competitive</td>
-<td>Normalized hypervolume of the pooled feasible nondominated task front; bounds use pooled final fronts.</td>
+<td>Normalized hypervolume of the joint task front using bounds from the pooled final front.</td>
 <td><a href="https://doi.org/10.1109/TEVC.2022.3141819" title="Evolutionary Competitive Multitasking Optimization">Link</a></td>
 <td>
 <details>
@@ -196,7 +219,7 @@
 <td>multitask / many-task</td>
 <td>Minimize ↓</td>
 <td>Pooled task front · absolute<br>competitive</td>
-<td>Inverted generational distance of the pooled task front against pooled nondominated task optima.</td>
+<td>IGD of the joint task front against the nondominated union of the known task fronts.</td>
 <td><a href="https://doi.org/10.1109/TEVC.2022.3141819" title="Evolutionary Competitive Multitasking Optimization">Link</a></td>
 <td>
 <details>
@@ -224,7 +247,7 @@
 <td>multitask / many-task</td>
 <td>Minimize ↓</td>
 <td>Pooled task front · absolute<br>competitive</td>
-<td>Inverted generational distance plus of the pooled task front against pooled nondominated task optima.</td>
+<td>IGD+ of the joint task front against the nondominated union of the known task fronts.</td>
 <td><a href="https://doi.org/10.1109/TEVC.2022.3141819" title="Evolutionary Competitive Multitasking Optimization">Link</a></td>
 <td>
 <details>
@@ -252,7 +275,7 @@
 <td>multitask / many-task</td>
 <td>Maximize ↑</td>
 <td>Across tasks · relative<br>unconstrained / constrained</td>
-<td>Mean per-task hypervolume z-score across algorithms and runs at each checkpoint.</td>
+<td>Mean of the task z-scores for normalized <code>HV</code>.</td>
 <td><a href="https://arxiv.org/abs/1706.03470" title="Evolutionary Multitasking for Single-objective Continuous Optimization: Benchmark Problems, Performance Metric, and Baseline Results">Link</a></td>
 <td>
 <details>
@@ -276,7 +299,7 @@
 <td>multitask / many-task</td>
 <td>Minimize ↓</td>
 <td>Across tasks · relative<br>unconstrained / constrained</td>
-<td>Mean per-task inverted generational distance z-score across algorithms and runs at each checkpoint.</td>
+<td>Mean of the task z-scores for <code>IGD</code>.</td>
 <td><a href="https://arxiv.org/abs/1706.03470" title="Evolutionary Multitasking for Single-objective Continuous Optimization: Benchmark Problems, Performance Metric, and Baseline Results">Link</a></td>
 <td>
 <details>
@@ -300,7 +323,7 @@
 <td>multitask / many-task</td>
 <td>Minimize ↓</td>
 <td>Across tasks · relative<br>unconstrained / constrained</td>
-<td>Mean per-task inverted generational distance plus z-score across algorithms and runs at each checkpoint.</td>
+<td>Mean of the task z-scores for <code>IGDp</code>.</td>
 <td><a href="https://arxiv.org/abs/1706.03470" title="Evolutionary Multitasking for Single-objective Continuous Optimization: Benchmark Problems, Performance Metric, and Baseline Results">Link</a></td>
 <td>
 <details>
@@ -324,7 +347,7 @@
 <td>Single-task / multitask / many-task</td>
 <td>Maximize ↑</td>
 <td>Per task · relative<br>unconstrained / constrained</td>
-<td>Normalized hypervolume; bounds come from final feasible nondominated fronts pooled across algorithms and runs.</td>
+<td>Hypervolume after normalization by the pooled final front’s objective ranges with a 10% margin.</td>
 <td>—</td>
 <td>—</td>
 </tr>
@@ -334,7 +357,7 @@
 <td>Single-task / multitask / many-task</td>
 <td>Maximize ↑</td>
 <td>Per task · absolute<br>unconstrained / constrained</td>
-<td>Unnormalized hypervolume; the reference point is the coordinatewise maximum of the task optimum.</td>
+<td>Hypervolume in original objective units measured against the task’s fixed point. Use the same point for all algorithms and runs.</td>
 <td>—</td>
 <td>—</td>
 </tr>
@@ -354,7 +377,7 @@
 <td>multitask / many-task</td>
 <td>Minimize ↓</td>
 <td>Across tasks · absolute<br>unconstrained / constrained</td>
-<td>Arithmetic mean of task inverted generational distance values.</td>
+<td>Arithmetic mean of <code>IGD</code> across tasks at each checkpoint.</td>
 <td>—</td>
 <td>—</td>
 </tr>
@@ -364,7 +387,7 @@
 <td>Single-task / multitask / many-task</td>
 <td>Minimize ↓</td>
 <td>Per task · absolute<br>unconstrained / constrained</td>
-<td>Mean nearest modified distance from task optima; only positive front-minus-reference deviations contribute.</td>
+<td>IGD+ averages the nearest distance from each reference solution, counting only objective values worse than the reference.</td>
 <td>—</td>
 <td>—</td>
 </tr>
@@ -394,7 +417,7 @@
 <td>multitask / many-task</td>
 <td>Minimize ↓</td>
 <td>Pooled task front · relative<br>competitive</td>
-<td>Generalized spread of the pooled task front; reference extremes come from pooled final feasible nondominated fronts.</td>
+<td>Generalized spread of the joint task front using the extremes of the pooled final front.</td>
 <td>—</td>
 <td>—</td>
 </tr>

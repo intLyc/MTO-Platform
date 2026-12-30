@@ -70,32 +70,23 @@ end
 end
 
 function configure(object, overrides)
-params = ExperimentParameters(object);
+[params,defs] = ExperimentParameters(object);
 keys = {params.Key};
-mto_check_fields(overrides,keys,class(object));
+names = fieldnames(overrides);
+mto_check_fields(overrides,[keys,defs.Aliases],class(object));
 values = {params.Value};
-changed = find(ismember(keys,fieldnames(overrides)));
-for j = changed
-    value = overrides.(keys{j});
-    if isa(object,'CMO_LKT') && ismember(keys{j},{'F','CR'})
-        if ~isnumeric(value)
-            error('MToP:ParameterType','CMO_LKT.%s requires three numbers.',keys{j});
-        end
-        values{j} = CMO_LKT.vectorText(CMO_LKT.parameterVector(value,keys{j}));
-        continue;
+changed = zeros(1,numel(names));
+budget = NaN;
+for i = 1:numel(names)
+    name = names{i};
+    j = find(strcmp(name,keys) | arrayfun(@(d) any(strcmp(name,d.Aliases)),defs));
+    if ~isscalar(j) || any(changed == j)
+        error('MToP:DuplicateParameter','%s.%s is ambiguous or already specified.',class(object),name);
     end
-    original = str2double(params(j).Value);
-    if ~isscalar(original) || ~isreal(original) || ~isfinite(original)
-        error('MToP:ParameterType','%s.%s requires a configured MATLAB object.',class(object),keys{j});
-    end
-    validateattributes(value,{'numeric','logical'},{'scalar','real','finite'},class(object),keys{j});
-    if ismember(keys{j},{'N','maxFE','T','Dim','D'})
-        validateattributes(value,{'numeric'},{'positive','integer'},class(object),keys{j});
-    end
-    if ismember(keys{j},{'RMP','CR'})
-        validateattributes(value,{'numeric'},{'>=',0,'<=',1},class(object),keys{j});
-    end
-    values{j} = sprintf('%.17g',double(value));
+    changed(i) = j;
+    value = overrides.(name);
+    values{j} = parameterText(class(object),defs(j),value);
+    if strcmp(defs(j).PublicKey,'maxFE'), budget = value; end
 end
 % Leave unchanged algorithm defaults intact, including on replay.
 if isa(object,'Algorithm') && (isequal(values(changed),{params(changed).Value}) || ...
@@ -103,14 +94,9 @@ if isa(object,'Algorithm') && (isequal(values(changed),{params(changed).Value}) 
     return;
 end
 try
-    object.setParameter(values);
+    applyParameterValues(object,values,budget);
 catch err
     error('MToP:ParameterSetter','%s.setParameter failed: %s',class(object),err.message);
-end
-% Some suites derive a default budget when dimensions change. Apply an
-% explicit run budget last, exactly as with a second edit in the GUI.
-if isa(object,'Problem') && isfield(overrides,'maxFE') && object.maxFE ~= overrides.maxFE
-    object.setRunParameter({sprintf('%.17g',object.N),sprintf('%.17g',overrides.maxFE)});
 end
 actual = ExperimentParameters(object);
 if isa(object,'Algorithm')
@@ -126,5 +112,28 @@ for j = changed
     if ~isscalar(k) || ~isequal(str2double(actual(k).Value),str2double(values{j}))
         error('MToP:ParameterMismatch','%s did not accept %s = %s.',class(object),keys{j},values{j});
     end
+end
+end
+
+function text = parameterText(className,def,value)
+key = def.Key;
+switch def.Type
+    case 'vector3'
+        if ~isnumeric(value)
+            error('MToP:ParameterType','%s.%s requires three numbers.',className,key);
+        end
+        text = CMO_LKT.vectorText(CMO_LKT.parameterVector(value,key));
+    case {'operators','choice'}
+        text = mto_parameter_choice(className,def,value);
+    case 'object'
+        error('MToP:ParameterType','%s.%s requires a configured MATLAB object.',className,key);
+    otherwise
+        validateattributes(value,{'numeric','logical'},{'scalar','real','finite'},className,key);
+        if strcmp(def.Type,'positiveInteger')
+            validateattributes(value,{'numeric'},{'positive','integer'},className,key);
+        elseif strcmp(def.Type,'probability')
+            validateattributes(value,{'numeric'},{'>=',0,'<=',1},className,key);
+        end
+        text = sprintf('%.17g',double(value));
 end
 end

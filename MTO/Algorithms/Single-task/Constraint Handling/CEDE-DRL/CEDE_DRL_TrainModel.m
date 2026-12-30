@@ -22,6 +22,6 @@ function [net, Params] = CEDE_DRL_TrainModel(tr_x, tr_y, Params)
     for j=1:run
         x=tr_x(index((j-1)*batchsize+1:j*batchsize),:);
         y=tr_y(index((j-1)*batchsize+1:j*batchsize),:);      
-        net=trainNet(x, y, Params, net);
+        net=trainDropoutNetwork(x, y, Params, net);
     end
 end

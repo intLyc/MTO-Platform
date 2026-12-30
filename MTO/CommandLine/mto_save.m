@@ -8,6 +8,7 @@ arguments
     file {mustBeTextScalar}
     options.Overwrite (1,1) = false
 end
+session = mto_session('path'); %#ok<NASGU>
 ValidateMTOData(MTOData);
 [~, name, ext] = fileparts(file);
 if isempty(name) || ~strcmpi(ext, '.mat')

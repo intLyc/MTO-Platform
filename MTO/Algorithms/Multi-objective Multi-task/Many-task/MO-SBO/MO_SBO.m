@@ -48,7 +48,7 @@ methods
 
     function run(Algo, Prob)
         % Initialization
-        population = Initialization(Algo, Prob, IndividualSBO);
+        population = initializePopulations(Algo, Prob, IndividualSBO);
         for t = 1:Prob.T
             rank = NSGA2Sort(population{t});
             for i = 1:length(population{t})
@@ -143,24 +143,8 @@ methods
     end
 
     function offspring = Generation(Algo, population)
-        indorder = randperm(length(population));
-        count = 1;
-        for i = 1:ceil(length(population) / 2)
-            p1 = indorder(i);
-            p2 = indorder(i + fix(length(population) / 2));
-            offspring(count) = population(p1);
-            offspring(count + 1) = population(p2);
-
-            [offspring(count).Dec, offspring(count + 1).Dec] = GA_Crossover(population(p1).Dec, population(p2).Dec, Algo.MuC);
-
-            offspring(count).Dec = GA_Mutation(offspring(count).Dec, Algo.MuM);
-            offspring(count + 1).Dec = GA_Mutation(offspring(count + 1).Dec, Algo.MuM);
-
-            for x = count:count + 1
-                offspring(x).Dec = BoundaryClip(offspring(x).Dec);
-            end
-            count = count + 2;
-        end
+        order = randperm(length(population));
+        offspring = generateGAOffspring(population, Algo.MuC, Algo.MuM, order);
     end
 end
 end

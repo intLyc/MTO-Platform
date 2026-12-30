@@ -7,17 +7,18 @@ function MTOData = mto(varargin)
 % Command-Line Examples:
 %   mto({MFEA, MFDE}, {CMT1, CMT2})
 %   mto({MFEA, MFDE}, {CMT1, CMT2}, 5, true, 100, false, 'MTOData.mat', 2333)
-%   mto({MFEA, MFDE}, {CMT1, CMT2}, 'Reps', 5, 'Par_Flag', true)
+%   mto({MFEA, MFDE}, {CMT1, CMT2}, 'Reps', 5, 'Parallel', true)
 % Input:
 %   AlgoCell: Cell array of algorithm objects or names
 %   ProbCell: Cell array of problem objects or names
 %   'Reps' (optional): Number of independent runs (default: 1)
-%   'Par_Flag' (optional): true/false for parallel calculation (default: false)
-%   'Results_Num' (optional): Number of results to save (default: 50)
-%   'Save_Dec' (optional): true/false for saving decision variables (default: false)
-%   'Save_Name' (optional): Name of the saved .mat file (default: 'MTOData.mat')
-%   'Save_Meta' (name-value only): record run settings and seeds (default: false)
-%   'Global_Seed' (optional): Seed for random number generator (default: random)
+%   'Parallel' or 'Par_Flag' enables parallel calculation (default false).
+%   'ResultsNum' or 'Results_Num' sets the result count (default 50).
+%   'SaveDec' or 'Save_Dec' stores decision variables (default false).
+%   'SaveName' or 'Save_Name' sets the MAT file (default 'MTOData.mat').
+%   'SaveMeta' or 'Save_Meta' records settings and seeds (name-value only,
+%   default false).
+%   'GlobalSeed' or 'Global_Seed' sets the random seed (default random).
 
 %------------------------------- Copyright --------------------------------
 % Copyright (c) Yanchi Li. You are free to use the MToP for research

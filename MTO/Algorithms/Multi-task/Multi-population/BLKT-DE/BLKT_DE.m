@@ -40,7 +40,7 @@ methods
 
     function run(Algo, Prob)
         % Initialization
-        population = Initialization(Algo, Prob, Individual);
+        population = initializePopulations(Algo, Prob, Individual);
         maxD = min(Prob.D);
         divD = randi([1, maxD]);
         minK = 2;
@@ -86,9 +86,9 @@ methods
                     dp2 = Algo.correDecode(population, subpop{k}(r2, :), divD);
                     dp3 = Algo.correDecode(population, subpop{k}(r3, :), divD);
                     v = dp1 + Algo.F * (dp2 - dp3);
-                    v = BoundaryClip(v);
+                    v = clipNormalizedDecisions(v);
                     u = Algo.correDecode(population, subpop{k}(i, :), divD);
-                    u = DE_Crossover(v, u, Algo.CR);
+                    u = binomialCrossover(v, u, Algo.CR);
                     offspring_temp = [offspring_temp; u];
                     off_corre = [off_corre; subpop{k}(i, :)];
                 end
@@ -108,7 +108,7 @@ methods
                 % Evaluation
                 [offspring, succ_flag(t)] = Algo.Evaluation(offspring, Prob, t);
                 % Selection
-                population{t} = Selection_Elit(population{t}, offspring);
+                population{t} = selectEliteSurvivors(population{t}, offspring);
             end
 
             if all(~succ_flag)
@@ -142,8 +142,8 @@ methods
             A(A == i) = []; x1 = A(1); x2 = A(2); x3 = A(3);
 
             offspring(i).Dec = population(x1).Dec + Algo.F * (population(x2).Dec - population(x3).Dec);
-            offspring(i).Dec = DE_Crossover(offspring(i).Dec, population(i).Dec, Algo.CR);
-            offspring(i).Dec = BoundaryClip(offspring(i).Dec);
+            offspring(i).Dec = binomialCrossover(offspring(i).Dec, population(i).Dec, Algo.CR);
+            offspring(i).Dec = clipNormalizedDecisions(offspring(i).Dec);
         end
     end
 end

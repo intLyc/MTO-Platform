@@ -12,26 +12,14 @@ for n = 1:numel(problems)
         end
     end
     parameters = problem.getParameter();
-    for i = 1:2:numel(parameters)
-        % Match complete names or prefixes before ':', not arbitrary substrings.
-        key = lower(regexprep(parameters{i}, ':.*$', ''));
-        key = regexprep(key, '[^a-z0-9]', '');
-        switch key
-            case {'n', 'populationsize'}
-                p = 1;
-            case 'maxfe'
-                p = 2;
-            case {'t', 'tasknum', 'tasknumber', 'numberoftasks'}
-                p = 3;
-            case {'d', 'dim', 'dims', 'dimension', 'dimensions', 'armdimension'}
-                p = 4;
-            otherwise
-                continue;
-        end
-        value = str2double(parameters{i+1});
+    [~, defs] = ExperimentParameters(problem, parameters);
+    for i = 1:numel(defs)
+        p = find(strcmp(defs(i).PublicKey, propertyNames), 1);
+        if isempty(p), continue; end
+        value = str2double(parameters{2*i});
         if isscalar(value) && isfinite(value)
             values(n, p) = value;
-            info.Indices(n, p) = i + 1;
+            info.Indices(n, p) = 2*i;
         end
     end
 end

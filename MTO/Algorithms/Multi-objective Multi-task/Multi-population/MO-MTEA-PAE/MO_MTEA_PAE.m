@@ -133,7 +133,7 @@ methods
                             temp.KT = 2;
                             temp.OP = 0;
                         end
-                        temp.Dec = BoundaryClip(temp.Dec);
+                        temp.Dec = clipNormalizedDecisions(temp.Dec);
                         trPop(count) = temp;
                         count = count + 1;
                     end
@@ -186,41 +186,41 @@ methods
     end
 
     function Off = Generation(Algo, Pop, pG)
-        N = length(Pop);
-        rank = 1:N;
-        indorder = TournamentSelection(2, 2 * N, 1:N);
+        count = length(Pop);
+        % Draw the tournament pool before choosing an operator for each child.
+        parents = selectTournamentIndices(2, 2 * count, 1:count);
         Off = Pop;
-        for i = 1:N
+        for i = 1:count
             if rand() < pG(1) / (pG(1) + pG(2))
-                x1 = randi(N);
-                while rand() > (N - rank(x1)) / N || x1 == i
-                    x1 = randi(N);
+                % Pop is sorted by rank. Test the random threshold before
+                % excluding duplicates to preserve the sampling sequence.
+                first = randi(count);
+                while rand() > (count - first) / count || first == i
+                    first = randi(count);
                 end
-                x2 = randi(N);
-                while rand() > (N - rank(x2)) / N || x2 == i || x2 == x1
-                    x2 = randi(N);
+                second = randi(count);
+                while rand() > (count - second) / count || second == i || second == first
+                    second = randi(count);
                 end
-                x3 = randi(N);
-                while x3 == i || x3 == x1 || x3 == x2
-                    x3 = randi(N);
+                third = randi(count);
+                while third == i || third == first || third == second
+                    third = randi(count);
                 end
 
-                Off(i).Dec = Pop(x1).Dec + Algo.F * (Pop(x2).Dec - Pop(x3).Dec);
-                Off(i).Dec = DE_Crossover(Off(i).Dec, Pop(i).Dec, Algo.CR);
+                Off(i).Dec = Pop(first).Dec + Algo.F * (Pop(second).Dec - Pop(third).Dec);
+                Off(i).Dec = binomialCrossover(Off(i).Dec, Pop(i).Dec, Algo.CR);
                 Off(i).OP = 1;
             else
-                p1 = indorder(i);
-                p2 = indorder(i + fix(N / 2));
-                Off(i) = Pop(p1);
-                TempDec = Pop(p2).Dec;
-
-                Off(i).Dec = GA_Crossover(Off(i).Dec, TempDec, Algo.MuC);
-                Off(i).Dec = GA_Mutation(Off(i).Dec, Algo.MuM);
+                first = parents(i);
+                second = parents(i + fix(count / 2));
+                Off(i) = Pop(first);
+                partner = Pop(second).Dec;
+                Off(i).Dec = simulatedBinaryCrossover(Off(i).Dec, partner, Algo.MuC);
+                Off(i).Dec = polynomialMutation(Off(i).Dec, Algo.MuM);
                 Off(i).OP = 2;
             end
-
             Off(i).KT = 0;
-            Off(i).Dec = BoundaryClip(Off(i).Dec);
+            Off(i).Dec = clipNormalizedDecisions(Off(i).Dec);
         end
     end
 end

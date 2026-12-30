@@ -8,7 +8,8 @@ function [handles, labels, aspect] = drawRow(ax, result, row, algorithms, ~, sty
 handles = gobjects(1, 0);
 labels = {};
 M = size(result.ParetoData.Obj{row, 1, 1}, 2);
-if M <= 3 && ~isempty(result.ParetoData.Optimum) && size(result.ParetoData.Optimum{row}, 1) > 2
+% A single untyped row in a standalone legacy result may be an HV point.
+if M <= 3 && ~isempty(result.ParetoData.Optimum) && size(result.ParetoData.Optimum{row}, 1) >= 2
     handles(end+1) = drawReference(ax, result.ParetoData.Optimum{row}, M, style);
     labels{end+1} = 'Pareto Front';
     hold(ax, 'on');

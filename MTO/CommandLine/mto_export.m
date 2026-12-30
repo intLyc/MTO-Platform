@@ -15,6 +15,7 @@ arguments
     options.Data = []
     options.Overwrite (1,1) logical = false
 end
+session = mto_session('path'); %#ok<NASGU>
 [~, ~, ext] = fileparts(char(file));
 if strcmp(options.Type, 'IOHanalyzer')
     if ~strcmpi(ext, '.csv')

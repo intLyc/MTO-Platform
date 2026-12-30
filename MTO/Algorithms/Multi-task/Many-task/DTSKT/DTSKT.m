@@ -51,7 +51,7 @@ methods
         origin_probN = Prob.N;
         % Initialization
         Prob.N = Algo.N;
-        population = Initialization(Algo, Prob, Individual);
+        population = initializePopulations(Algo, Prob, Individual);
         Elit_N = round(Algo.A * Prob.N);
         for t = 1:Prob.T
             [~, rank{t}] = sortrows([population{t}.CVs, population{t}.Objs], [1, 2]);
@@ -155,7 +155,7 @@ methods
                         else
                             offspring(i).Dec = normrnd(M{t}, S{t});
                         end
-                        offspring(i).Dec = BoundaryClip(offspring(i).Dec);
+                        offspring(i).Dec = clipNormalizedDecisions(offspring(i).Dec);
                         offspring(i) = Algo.Evaluation(offspring(i), Prob, t);
                         if offspring(i).Obj > OO.Obj
                             flag = 1;
@@ -165,7 +165,7 @@ methods
                         offspring(i).Dec = 2 .* M{t} - offspring(i - 1).Dec;
                         flag = 0;
                     end
-                    offspring(i).Dec = BoundaryClip(offspring(i).Dec);
+                    offspring(i).Dec = clipNormalizedDecisions(offspring(i).Dec);
                 end
                 offspring(Prob.N - 1) = population{t}(rank{t}(1));
                 offspring(Prob.N) = OO;

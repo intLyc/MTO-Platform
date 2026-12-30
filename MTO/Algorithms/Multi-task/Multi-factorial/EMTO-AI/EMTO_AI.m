@@ -171,7 +171,7 @@ methods
                     x3 = randi(len);
                 end
                 offspring(i).Dec = arc{o}(x1).Dec + Algo.F * (population(x2).Dec - population(x3).Dec);
-                offspring(i).Dec = DE_Crossover(offspring(i).Dec, population(i).Dec, Algo.CR);
+                offspring(i).Dec = binomialCrossover(offspring(i).Dec, population(i).Dec, Algo.CR);
                 offspring(i).MFFactor = P(randi(2));
                 offspring(i).is_offspring = 1;
             else
@@ -188,7 +188,7 @@ methods
                     x3 = randi(len);
                 end
                 offspring(i).Dec = population(x1).Dec + Algo.F * (population(x2).Dec - population(x3).Dec);
-                offspring(i).Dec = DE_Crossover(offspring(i).Dec, population(i).Dec, Algo.CR);
+                offspring(i).Dec = binomialCrossover(offspring(i).Dec, population(i).Dec, Algo.CR);
                 offspring(i).MFFactor = population(i).MFFactor;
                 offspring(i).is_offspring = 0;
             end

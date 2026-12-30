@@ -1,4 +1,4 @@
-classdef SOPM_MTMO1 < Problem
+classdef SOPM_MTMO1 < HVPointProblem
 % <Multi-task> <Multi-objective> <Constrained>
 
 % Multitask Synchronous Optimal Pulse-width Modulation
@@ -34,7 +34,7 @@ classdef SOPM_MTMO1 < Problem
 
 methods
     function Prob = SOPM_MTMO1(varargin)
-        Prob = Prob@Problem(varargin);
+        Prob = Prob@HVPointProblem(varargin);
         Prob.maxFE = 300 * 2000;
     end
 
@@ -59,11 +59,10 @@ methods
         Prob.Ub{3} = 90 * ones(1, Prob.D(3));
     end
 
-    function optimum = getOptimum(Prob)
-        % HV reference point, not a true Pareto front. Use HV, not IGD/IGD+.
-        optimum{1} = [2.854987e-01, 1.024000e-01];
-        optimum{2} = [7.342985e-01, 1.024000e-01];
-        optimum{3} = [5.888136e-01, 1.296000e-01];
+    function points = getRefPoint(~)
+        points{1} = [2.854987e-01, 1.024000e-01];
+        points{2} = [7.342985e-01, 1.024000e-01];
+        points{3} = [5.888136e-01, 1.296000e-01];
     end
 end
 end

@@ -47,7 +47,7 @@ methods
 
     function run(Algo, Prob)
         % Initialize
-        population = Initialization(Algo, Prob, Individual_MF);
+        population = initializePopulations(Algo, Prob, Individual_MF);
         for t = 1:Prob.T
             for i = 1:Prob.N
                 population{t}(i).MFFactor = t;
@@ -131,7 +131,7 @@ methods
                     x1 = population{MFFPool(p1)}(1);
                 end
                 offspring(count).Dec = x1.Dec + F * (parent(p1).Dec - prepop{MFFPool(p1)}(r2).Dec);
-                offspring(count).Dec = DE_Crossover(offspring(count).Dec, parent(p1).Dec, CR);
+                offspring(count).Dec = binomialCrossover(offspring(count).Dec, parent(p1).Dec, CR);
                 r1 = randi(Np); r2 = randi(Np);
                 if rand() < pp % rand
                     x1 = population{MFFPool(p2)}(r1);
@@ -139,7 +139,7 @@ methods
                     x1 = population{MFFPool(p2)}(1);
                 end
                 offspring(count + 1).Dec = x1.Dec + F * (parent(p2).Dec - prepop{MFFPool(p2)}(r2).Dec);
-                offspring(count + 1).Dec = DE_Crossover(offspring(count + 1).Dec, parent(p2).Dec, CR);
+                offspring(count + 1).Dec = binomialCrossover(offspring(count + 1).Dec, parent(p2).Dec, CR);
             else
                 % GAN Generation
                 p1r = mod(rank(p1) - 1, Np) + 1;
@@ -156,7 +156,7 @@ methods
                     x1 = population{MFFPool(p1)}(1);
                 end
                 offspring(count).Dec = x1.Dec + F * (c1.Dec - prepop{MFFPool(p1)}(r2).Dec);
-                offspring(count).Dec = DE_Crossover(offspring(count).Dec, x1.Dec, CR);
+                offspring(count).Dec = binomialCrossover(offspring(count).Dec, x1.Dec, CR);
                 r1 = randi(Np); r2 = randi(Np);
                 if rand() < pp % rand
                     x1 = population{MFFPool(p2)}(r1);
@@ -164,14 +164,14 @@ methods
                     x1 = population{MFFPool(p2)}(1);
                 end
                 offspring(count + 1).Dec = x1.Dec + F * (c2.Dec - prepop{MFFPool(p2)}(r2).Dec);
-                offspring(count + 1).Dec = DE_Crossover(offspring(count + 1).Dec, x1.Dec, CR);
+                offspring(count + 1).Dec = binomialCrossover(offspring(count + 1).Dec, x1.Dec, CR);
             end
 
             % imitation
             offspring(count).MFFactor = MFFPool(p1);
             offspring(count + 1).MFFactor = MFFPool(p2);
             for x = count:count + 1
-                offspring(x).Dec = BoundaryClip(offspring(x).Dec);
+                offspring(x).Dec = clipNormalizedDecisions(offspring(x).Dec);
             end
             count = count + 2;
         end

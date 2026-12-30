@@ -3,12 +3,26 @@ function result = ComputeParetoMetric(data, result, competitive, prepare, vararg
 % prepare(data, problemIndex, tasks, reference) returns evaluate(front).
 % The metric owns its reference selection, normalization, and score formula;
 % competitive pools tasks and nondominates their combined optimum/fronts.
+% Built-ins declare their metric name. Existing custom callbacks can still
+% use the original (prepare, parallel) signature.
+name = '';
+if ~isempty(varargin) && ischar(varargin{1})
+    name = varargin{1};
+    varargin(1) = [];
+end
 parallel = ~isempty(varargin) && varargin{1};
 result.ConvergeData.X = [];
 result.ConvergeData.Y = [];
 result.ParetoData.Obj = {};
 result.ParetoData.Optimum = [];
 if any([data.Problems.M] <= 1), return; end
+if numel(varargin) > 1 && ~isempty(varargin{2})
+    refs = varargin{2};
+else
+    refs = ResolveMTOReference(data);
+end
+CheckMetricReference(name,refs);
+frontsForPlot = MetricReferenceRows(refs,competitive);
 if parallel
     workerPaths = ParallelMTOPath(); %#ok<NASGU>
 end
@@ -24,8 +38,14 @@ for p = 1:numel(data.Problems)
     if competitive, groups = {1:problem.T}; end
     for group = 1:numel(groups)
         tasks = groups{group};
-        reference = vertcat(problem.Optimum{tasks});
-        if competitive, reference = NondominatedMetricFront(reference); end
+        reference = frontsForPlot{row};
+        if strcmp(name,'HV_RefPoint')
+            reference = refs(row).HVPoint;
+        elseif isempty(name) && isfield(problem,'Optimum')
+            reference = vertcat(problem.Optimum{tasks});
+            if competitive, reference = NondominatedMetricFront(reference); end
+            frontsForPlot{row} = reference;
+        end
         evaluate = prepare(data, p, tasks, reference);
         for a = 1:numel(data.Algorithms)
             records = data.Results(p, a, :);
@@ -55,7 +75,7 @@ for p = 1:numel(data.Problems)
             result = StoreMetricHistory(result, row, a, values, budget, data, p, task, [], width);
             result.ParetoData.Obj(row, a, 1:data.Reps) = reshape(fronts, 1, 1, []);
         end
-        result.ParetoData.Optimum{row} = reference;
+        result.ParetoData.Optimum{row} = frontsForPlot{row};
         row = row + 1;
     end
 end

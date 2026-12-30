@@ -13,6 +13,7 @@ addParameter(parser,'Save_Meta',true,flag);
 addParameter(parser,'Verbose',false,flag);
 addParameter(parser,'Save_Name','',@(x) ischar(x) && (isempty(x) || isrow(x)) || isStringScalar(x));
 addParameter(parser,'Overwrite',false,flag);
+varargin = mto_run_options(varargin);
 parse(parser,varargin{:});
 opt = parser.Results;
 opt.Reps = double(opt.Reps);
@@ -22,7 +23,7 @@ if opt.Global_Seed + opt.Reps - 1 > 2^32-1
     error('MToP:SeedRange','Each seed must be between 0 and 2^32-1.');
 end
 if opt.Par_Flag && isempty(ver('parallel'))
-    error('MToP:MissingParallel','Parallel Computing Toolbox is required for Par_Flag.');
+    error('MToP:MissingParallel','Parallel Computing Toolbox is required for Parallel (Par_Flag).');
 end
 opt.Save_Name = char(opt.Save_Name);
 if ~isempty(opt.Save_Name)

@@ -133,7 +133,7 @@ methods
                         B{t} = eye(n{t}, n{t});
                         D{t} = ones(n{t}, 1);
                         C{t} = eye(n{t}, n{t});
-                        warning('CMA-ES: Covariance matrix is not positive definite, resetting to identity matrix.');
+                        Algo.reportRunWarning('', 'CMA-ES: Covariance matrix is not positive definite, resetting to identity matrix.');
                     else
                         D{t} = sqrt(diag(D{t})); % D contains standard deviations now
                     end

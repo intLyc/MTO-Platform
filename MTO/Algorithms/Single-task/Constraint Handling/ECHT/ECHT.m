@@ -57,7 +57,7 @@ methods
     function run(Algo, Prob)
         CHnum = 4;
         % Initialization
-        population_temp = Initialization(Algo, Prob, Individual);
+        population_temp = initializePopulations(Algo, Prob, Individual);
         for ch = 1:CHnum
             population(:, ch) = population_temp;
         end
@@ -104,11 +104,11 @@ methods
                             cv_pair = [population{t, ch}(i).CV, offspring_temp(i).CV];
                             switch ch
                                 case 1 % feasible priority
-                                    flag = sort_FP(obj_pair, cv_pair);
+                                    flag = rankByFeasibility(obj_pair, cv_pair);
                                 case 2 % Stochastic ranking
                                     flag = sort_SR(obj_pair, cv_pair, Sr);
                                 case 3 % Epsilon constraint
-                                    flag = sort_EC(obj_pair, cv_pair, Ep);
+                                    flag = rankByEpsilon(obj_pair, cv_pair, Ep);
                                 case 4 % Self-adaptive penalty
                                     obj_temp = [population{t, ch}.Objs; offspring_temp(i).Obj];
                                     cv_temp = [population{t, ch}.CVs; offspring_temp(i).CV];
@@ -135,9 +135,9 @@ methods
             A(A == i) = []; x1 = A(1); x2 = A(2); x3 = A(3);
 
             offspring(i).Dec = population(x1).Dec + Algo.F * (population(x2).Dec - population(x3).Dec);
-            offspring(i).Dec = DE_Crossover(offspring(i).Dec, population(i).Dec, Algo.CR);
+            offspring(i).Dec = binomialCrossover(offspring(i).Dec, population(i).Dec, Algo.CR);
 
-            offspring(i).Dec = BoundaryClip(offspring(i).Dec);
+            offspring(i).Dec = clipNormalizedDecisions(offspring(i).Dec);
         end
     end
 end

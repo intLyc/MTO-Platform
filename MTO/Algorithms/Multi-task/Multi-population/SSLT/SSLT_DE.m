@@ -55,7 +55,7 @@ methods
     function run(Algo, Prob)
 
         % Initialization
-        population = Initialization(Algo, Prob, Individual_DE);
+        population = initializePopulations(Algo, Prob, Individual_DE);
 
         for t = 1:Prob.T
             Data_task{t} = [];
@@ -115,13 +115,13 @@ methods
                             x2 = mapminmax('apply', test_x2', ps); x2 = x2';
                             x3 = mapminmax('apply', test_x3', ps); x3 = x3';
                             x4 = mapminmax('apply', test_x4', ps); x4 = x4';
-                            succ1 = testNet(x1, net_task{t}, Params_task{t});
+                            succ1 = predictDropoutNetwork(x1, net_task{t}, Params_task{t});
                             succ1 = mapminmax('reverse', succ1', qs); succ1 = succ1';
-                            succ2 = testNet(x2, net_task{t}, Params_task{t});
+                            succ2 = predictDropoutNetwork(x2, net_task{t}, Params_task{t});
                             succ2 = mapminmax('reverse', succ2', qs); succ2 = succ2';
-                            succ3 = testNet(x3, net_task{t}, Params_task{t});
+                            succ3 = predictDropoutNetwork(x3, net_task{t}, Params_task{t});
                             succ3 = mapminmax('reverse', succ3', qs); succ3 = succ3';
-                            succ4 = testNet(x4, net_task{t}, Params_task{t});
+                            succ4 = predictDropoutNetwork(x4, net_task{t}, Params_task{t});
                             succ4 = mapminmax('reverse', succ4', qs); succ4 = succ4';
                             succ = [succ1; succ2; succ3; succ4];
                             [~, action] = max(succ(:, 1));
@@ -139,7 +139,7 @@ methods
                     % Evaluation
                     offspring = Algo.Evaluation(offspring, Prob, t);
                     % Selection
-                    [new_population, ~] = Selection_Tournament(population{t}, offspring);
+                    [new_population, ~] = replacePairwise(population{t}, offspring);
 
                 elseif current_at == 2 % shape KT
 
@@ -158,7 +158,7 @@ methods
 
                     % Evaluation
                     smooth_pop2 = Algo.Evaluation(smooth_pop2, Prob, t);
-                    new_population = Selection_Elit(population{t}, smooth_pop2);
+                    new_population = selectEliteSurvivors(population{t}, smooth_pop2);
 
                 elseif current_at == 3 % bi-KT
 
@@ -167,7 +167,7 @@ methods
                     % Evaluation
                     offspring = Algo.Evaluation(offspring, Prob, t);
                     % Selection
-                    new_population = Selection_Elit(population{t}, offspring);
+                    new_population = selectEliteSurvivors(population{t}, offspring);
 
                 elseif current_at == 4 % domain KT
 
@@ -175,7 +175,7 @@ methods
                     offspring = Algo.Generation_Domain(population{t}, population{s}, Prob);
                     offspring = Algo.Evaluation(offspring, Prob, t);
                     % Selection
-                    [new_population, ~] = Selection_Elit(population{t}, offspring);
+                    [new_population, ~] = selectEliteSurvivors(population{t}, offspring);
 
                 else
                     disp('Exceed the boundary of action space!');
@@ -227,7 +227,7 @@ methods
                         qs = Params_task{t}.qs;
                         tr_x = Data_task{t}(:, 1:7);
                         [tr_xx, ps] = mapminmax(tr_x'); tr_xx = tr_xx';
-                        succ1 = testNet(tr_xx, net_task{t}, Params_task{t});
+                        succ1 = predictDropoutNetwork(tr_xx, net_task{t}, Params_task{t});
                         succ1 = mapminmax('reverse', succ1', qs); succ1 = succ1';
                         succ = succ1(:, 1);
                         tr_yy = Data_task{t}(:, 8) + Algo.Gamma * max(succ);
@@ -320,9 +320,9 @@ methods
 
             offspring(i).Dec = population(x1).Dec + ...
                 Algo.F * (population(x2).Dec - population(x3).Dec);
-            offspring(i).Dec = DE_Crossover(offspring(i).Dec, population(i).Dec, Algo.Cr);
+            offspring(i).Dec = binomialCrossover(offspring(i).Dec, population(i).Dec, Algo.Cr);
 
-            offspring(i).Dec = BoundaryClip(offspring(i).Dec);
+            offspring(i).Dec = clipNormalizedDecisions(offspring(i).Dec);
 
         end
     end
@@ -338,8 +338,8 @@ methods
 
         for i = 1:num
             offspring(i) = population(i);
-            offspring(i).Dec = DE_Crossover(population(i).Dec, mean_target_source, Algo.Cr);
-            offspring(i).Dec = BoundaryClip(offspring(i).Dec);
+            offspring(i).Dec = binomialCrossover(population(i).Dec, mean_target_source, Algo.Cr);
+            offspring(i).Dec = clipNormalizedDecisions(offspring(i).Dec);
         end
     end
 
@@ -367,8 +367,8 @@ methods
             offspring(i).Dec = merge_population(i).Dec + ...
                 Algo.F * (merge_population(x1).Dec - merge_population(i).Dec) + 0.5 * (merge_population(x2).Dec - merge_population(x3).Dec);
 
-            offspring(i).Dec = DE_Crossover(offspring(i).Dec, merge_population(i).Dec, Algo.Cr);
-            offspring(i).Dec = BoundaryClip(offspring(i).Dec);
+            offspring(i).Dec = binomialCrossover(offspring(i).Dec, merge_population(i).Dec, Algo.Cr);
+            offspring(i).Dec = clipNormalizedDecisions(offspring(i).Dec);
         end
     end
 

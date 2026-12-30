@@ -336,15 +336,9 @@ classdef MTO_GUI < matlab.apps.AppBase
         end
 
         function EloadMetric(app, label_str)
-            % load the algorithms and problems in Experiment module
-
+            % A new dataset starts with its own archived references.
             app.readMetric(label_str);
-            app.EDataTypeDropDown.Items(:) = [];
-            items = ['Reps', app.MetricLoad];
-            cached = CachedMetricNames(app.EData);
-            items = [items, setdiff(cached, items, 'stable')];
-            app.EDataTypeDropDown.Items = strrep(items, '_', '-');
-            app.EDataTypeDropDown.ItemsData = items;
+            SetExperimentMetricMenu(app, [], 'Reps');
         end
 
         function TstartEnable(app, value)
@@ -479,7 +473,7 @@ classdef MTO_GUI < matlab.apps.AppBase
                     data.Problems(prob).(fields{i}) = object.(fields{i});
                 end
                 if max(object.M) > 1
-                    data.Problems(prob).Optimum = object.getOptimum();
+                    [~, data.Problems(prob).Optimum] = object.getReference();
                 end
             end
             data.Algorithms = [];
@@ -651,6 +645,13 @@ classdef MTO_GUI < matlab.apps.AppBase
             % Table styles persist when Data is replaced, so clear them explicitly.
             app.EUITable.removeStyle();
             app.EHighlightMatrix = [];
+            app.ETableSelected = [];
+            app.EUITable.Selection = [];
+            if strcmp(app.EDataTypeDropDown.Value, 'Reps')
+                app.EResultTableData = [];
+                app.EResultConvergeData = [];
+                app.EResultParetoData = [];
+            end
             app.EUITable.Data = {};
             app.EUITable.RowName = row_name;
             app.EUITable.ColumnName = column_name;
@@ -672,8 +673,17 @@ classdef MTO_GUI < matlab.apps.AppBase
                     app.EupdateTableTest();
                     app.EupdateTableHighlight();
                 otherwise
-                    [result, app.EData] = ResolveExperimentMetric(app.EData, ...
-                        app.EDataTypeDropDown.Value, app.EParallelCheckBox.Value);
+                    name = app.EDataTypeDropDown.Value;
+                    override = app.EDataTypeDropDown.UserData;
+                    if isempty(override) || isempty(ReferenceRequirement(name))
+                        [result, app.EData] = ResolveExperimentMetric(app.EData, name, app.EParallelCheckBox.Value);
+                    else
+                        result = mto_metric(app.EData, name, 'Parallel', app.EParallelCheckBox.Value, ...
+                            'Reference', override);
+                    end
+                    if ~IsMetricResult(result)
+                        error('MToP:IncompatibleMetric', '%s is unavailable for this dataset.', name);
+                    end
                     if isfield(result, 'ConvergeData')
                         app.EResultConvergeData = result.ConvergeData;
                     else
@@ -833,7 +843,7 @@ classdef MTO_GUI < matlab.apps.AppBase
         end
 
         function DsaveData(app, MTOData)
-            [file, folder] = uiputfile('MTOData.mat');
+            [file, folder] = SelectMTOFile(app.MToPUIFigure, 'save', '*.mat', 'Save Data', 'MTOData.mat');
             if isequal(file, 0), return; end
             WriteMTOData(MTOData, fullfile(folder, file));
         end
@@ -991,7 +1001,12 @@ classdef MTO_GUI < matlab.apps.AppBase
                 app.TData.Problems(1).T = app.TProblemTree.Children(1).NodeData.T;
                 app.TData.Problems(1).M = app.TProblemTree.Children(1).NodeData.M;
                 if max(app.TData.Problems(1).M) > 1
-                    app.TData.Problems(1).Optimum = app.TProblemTree.Children(1).NodeData.getOptimum();
+                    problem = app.TProblemTree.Children(1).NodeData;
+                    [refs, optimum] = problem.getReference();
+                    app.TData.Problems(1).Optimum = optimum;
+                    app.TShowTypeDropDown.UserData = refs;
+                else
+                    app.TShowTypeDropDown.UserData = [];
                 end
                 app.TData.Problems(1).D = app.TProblemTree.Children(1).NodeData.D;
                 app.TData.Problems(1).N = app.TProblemTree.Children(1).NodeData.N;
@@ -1052,9 +1067,10 @@ classdef MTO_GUI < matlab.apps.AppBase
                             ' CV: ', num2str(best_data{t}.CV, '%.2e')]);
                     end
                 else
-                    result = IGD(app.TData);
+                    [result, metric, reason] = TestParetoMetric(app);
+                    if ~isempty(reason), app.Toutput(reason); end
                     for t = 1:size(result.TableData, 1)
-                        app.Toutput(['T', num2str(t), ' IGD: ', num2str(result.TableData(t, 1, 1), '%.2e')]);
+                        app.Toutput(['T', num2str(t), ' ', metric, ': ', num2str(result.TableData(t, 1, 1), '%.2e')]);
                     end
                 end
                 app.Toutput('-------------------------------------------');
@@ -1426,7 +1442,7 @@ classdef MTO_GUI < matlab.apps.AppBase
                         for p = changed
                             current_params{info.Indices(n, p)} = num2str(params(p), 16);
                         end
-                        prob_nodes(n).NodeData.setParameter(current_params(2:2:end));
+                        applyParameterValues(prob_nodes(n).NodeData, current_params(2:2:end), params(2));
                         % Display the values accepted by each problem's setter.
                         RefreshParameterTree(prob_nodes(n));
                         expand(prob_nodes(n));
@@ -1478,11 +1494,7 @@ classdef MTO_GUI < matlab.apps.AppBase
             end
 
             % check selected file name
-            app.MToPUIFigure.Visible = 'off';
-            [file_name, dir_name] = uiputfile('MTOData.mat');
-            app.MToPUIFigure.Visible = 'on';
-            figure(app.MToPUIFigure);
-            drawnow;
+            [file_name, dir_name] = SelectMTOFile(app.MToPUIFigure, 'save', '*.mat', 'Save Data', 'MTOData.mat');
             
             if file_name == 0
                 return;
@@ -1494,7 +1506,21 @@ classdef MTO_GUI < matlab.apps.AppBase
 
         % Value changed function: EDataTypeDropDown
         function EDataTypeDropDownValueChanged(app, event)
-            app.EreloadTableData();
+            refreshing = false;
+            try
+                if ismember(app.EDataTypeDropDown.Value, {'Load reference...', 'Set HV point...', 'Clear reference'})
+                    if ~SelectExperimentReference(app, event.PreviousValue), return; end
+                end
+                refreshing = true;
+                app.EreloadTableData();
+            catch ME
+                if refreshing
+                    % A failed calculation cannot leave another metric's table under this label.
+                    app.EDataTypeDropDown.Value = 'Reps';
+                    app.EreloadTableData();
+                end
+                app.showError(ME, 'Metric or reference unavailable');
+            end
         end
 
         % Value changed function: EDataFormatEditField
@@ -1527,7 +1553,7 @@ classdef MTO_GUI < matlab.apps.AppBase
 
         % Button pushed function: ELoadDataButton
         function ELoadDataButtonPushed(app, event)
-            [file_name, pathname] = uigetfile('*.mat', 'Select Data', './');
+            [file_name, pathname] = SelectMTOFile(app.MToPUIFigure, 'open', '*.mat', 'Select Data');
             if isequal(file_name, 0), return; end
             try
                 data = ReadMTOData(fullfile(pathname, file_name));
@@ -1555,11 +1581,7 @@ classdef MTO_GUI < matlab.apps.AppBase
     
                 % check selected file name
                 filter = {'*.tex'; '*.xlsx';'*.csv';};
-                app.MToPUIFigure.Visible = 'off';
-                [file_name, dir_name] = uiputfile(filter);
-                app.MToPUIFigure.Visible = 'on';
-                figure(app.MToPUIFigure);
-                drawnow;
+                [file_name, dir_name] = SelectMTOFile(app.MToPUIFigure, 'save', filter, 'Export');
                 
                 if file_name == 0
                     return;
@@ -1571,25 +1593,20 @@ classdef MTO_GUI < matlab.apps.AppBase
                 % save current metric convergence
 
                  % check selected file name
+                if ~PrepareExperimentPlot(app, 'Convergence'), return; end
                 filter = {'*.csv';};
-                app.MToPUIFigure.Visible = 'off';
-                [file_name, dir_name] = uiputfile(filter);
-                app.MToPUIFigure.Visible = 'on';
-                figure(app.MToPUIFigure);
-                drawnow;
+                [file_name, dir_name] = SelectMTOFile(app.MToPUIFigure, 'save', filter, 'Export');
                 
                 if file_name == 0
                     return;
                 end
-                if ~isfield(app.EData, 'Metrics') || isempty(app.EData.Metrics)
-                    msg = 'No metric data in current results!';
-                    uiconfirm(app.MToPUIFigure, msg, 'warning', 'Icon', 'warning');
-                    return;
-                end
-                metric_idx = find(ismember({app.EData.Metrics.Name}, app.EDataTypeDropDown.Value));
-                table_out = IOHconvert(app.EData.Metrics(metric_idx).Result, app.EData.Problems);
+                % Export the displayed calculation, including analysis-only overrides.
+                current.ColumnName = app.EUITable.ColumnName;
+                current.RowName = app.EUITable.RowName(1:size(app.EResultTableData,1));
+                current.ConvergeData = app.EResultConvergeData;
+                table_out = IOHconvert(current, app.EData.Problems);
                 writetable(table_out, [dir_name, file_name]);
-            elseif contains(selection, 'Best Decision Variable')
+            elseif strcmp(selection, 'Best Dec/PopDecs (mat)')
                 % save best dec of algorithms on problems
 
                 if ~isfield(app.EData.Results(1), 'Dec')
@@ -1605,11 +1622,7 @@ classdef MTO_GUI < matlab.apps.AppBase
                 end
                 % check selected file name
                 filter = {'*.mat'; };
-                app.MToPUIFigure.Visible = 'off';
-                [file_name, dir_name] = uiputfile(filter);
-                app.MToPUIFigure.Visible = 'on';
-                figure(app.MToPUIFigure);
-                drawnow;
+                [file_name, dir_name] = SelectMTOFile(app.MToPUIFigure, 'save', filter, 'Export');
 
                 if file_name == 0
                     return;
@@ -1624,7 +1637,11 @@ classdef MTO_GUI < matlab.apps.AppBase
                 idx = zeros(m, 2);
                 for i = 1:m
                     slice = reshape(table_data(i,:,:), size(table_data,2), size(table_data,3));
-                    [~, linearIdx] = min(slice(:));
+                    if app.EMetricMin
+                        [~, linearIdx] = min(slice(:));
+                    else
+                        [~, linearIdx] = max(slice(:));
+                    end
                     [row, col] = ind2sub(size(slice), linearIdx);
                     idx(i, :) = [row, col];
                 end
@@ -1654,13 +1671,14 @@ classdef MTO_GUI < matlab.apps.AppBase
                         end
                     end
                 end
-                save([dir_name, file_name], 'Decs');
+                WriteMTOMatFile(struct('Decs', {Decs}), fullfile(dir_name, file_name), true);
             end
         end
 
         % Cell selection callback: EUITable
         function EUITableCellSelection(app, event)
             app.ETableSelected = event.Indices;
+            if isempty(app.ETableSelected), return; end
             app.ETableSelected(app.ETableSelected(:,1) > size(app.ETableView,1),:) = [];
         end
 
@@ -1685,7 +1703,7 @@ classdef MTO_GUI < matlab.apps.AppBase
 
         % Button pushed function: DLoadDataButton
         function DLoadDataButtonPushed(app, event)
-            [files, folder] = uigetfile('*.mat', 'Select MTOData files', './', 'MultiSelect', 'on');
+            [files, folder] = SelectMTOFile(app.MToPUIFigure, 'open', '*.mat', 'Select MTOData files', 'MultiSelect', 'on');
             if isequal(files, 0), return; end
             if ischar(files), files = {files}; end
             for i = 1:numel(files)

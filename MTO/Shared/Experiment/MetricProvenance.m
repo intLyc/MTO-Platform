@@ -1,4 +1,4 @@
-function stamp = MetricProvenance(data, name, parallel)
+function stamp = MetricProvenance(data, name, parallel, refs)
 %METRICPROVENANCE Read the saved stamp, or describe a new calculation.
 % An absent stamp means unknown. Never relabel an old result on a cache hit.
 stamp = [];
@@ -21,6 +21,11 @@ elseif startsWith(name,'IGDp')
 elseif startsWith(name,'IGD')
     stamp.Calculator = MToPFileDigest(which('getIGD'));
 end
+if ismember(name,{'HV','HV_CMT'})
+    stamp.Normalization = MToPFileDigest(which('preparePooledHV'));
+elseif ismember(name,{'HV_MTS','IGD_MTS','IGDp_MTS'})
+    stamp.Normalization = MToPFileDigest(which('meanTaskZScore'));
+end
 if ~isempty(stamp.Base)
     if isfield(data,'Metrics') && any(strcmp(stamp.Base,{data.Metrics.Name}))
         stamp.BaseVersion = MetricProvenance(data,stamp.Base);
@@ -31,6 +36,10 @@ elseif ismember(name,{'HV','HV_CMT','Spread','Spread_CMT'})
     stamp.Reference = 'Pooled final fronts';
 elseif any([data.Problems.M] > 1) && ~strcmp(name,'Run_Time')
     stamp.Reference = 'Problems.Optimum';
+end
+if ismember(name,{'IGD_AV','IGD_MTS','IGDp_MTS','HV_RefPoint'})
+    if nargin < 4, refs = ResolveMTOReference(data); end
+    stamp.Reference = ReferenceIdentity(refs,name);
 end
 if ismember(name,{'HV','HV_CMT','HV_RefPoint'}) && any([data.Problems.M] >= 5)
     % Client state is sufficient for serial Monte Carlo, not parallel workers.

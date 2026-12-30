@@ -61,7 +61,7 @@ methods
         N = 10000; M = Prob.M(1);
         interval = [0, 0.251412, 0.631627, 0.859401];
         median = (interval(2) - interval(1)) / (interval(4) - interval(3) + interval(2) - interval(1));
-        X = UniformPoint(N, M - 1, 'grid');
+        X = generateUniformPoints(N, M - 1, 'grid');
         X(X <= median) = X(X <= median) * (interval(2) - interval(1)) / median + interval(1);
         X(X > median) = (X(X > median) - median) * (interval(4) - interval(3)) / (1 - median) + interval(3);
         optimum{1} = [X, 2 * (M - sum(X / 2 .* (1 + sin(3 * pi .* X)), 2))];

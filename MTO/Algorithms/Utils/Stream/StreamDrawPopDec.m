@@ -40,7 +40,12 @@ methods
             obj.TaskAxes(t) = ax;
             obj.hplot{t} = gobjects(1, 0);
             hold(ax, 'on');
-            xlim(ax, [1, max(2, Prob.D(t))]);
+            if Prob.D(t) == 1
+                xlim(ax, [.5, 1.5]);
+                xticks(ax, 1);
+            else
+                xlim(ax, [1, Prob.D(t)]);
+            end
             ylim(ax, [0, 1]);
             title(ax, ['Task ', num2str(t)]);
             grid(ax, 'on');
@@ -49,6 +54,7 @@ methods
     end
 
     function update(obj, Algo, Prob, Pop)
+        if ~isgraphics(obj.fig), return; end
         changed = false;
         for t = 1:Prob.T
             n = numel(Pop{t});
@@ -70,6 +76,7 @@ methods
                 if i > numel(obj.hplot{t})
                     obj.hplot{t}(i) = plot(obj.TaskAxes(t), 1:Prob.D(t), dec, ...
                         'Color', [.2, .2, .2], 'LineWidth', 1);
+                    if Prob.D(t) == 1, obj.hplot{t}(i).Marker = '.'; end
                 else
                     set(obj.hplot{t}(i), 'XData', 1:Prob.D(t), 'YData', dec);
                 end

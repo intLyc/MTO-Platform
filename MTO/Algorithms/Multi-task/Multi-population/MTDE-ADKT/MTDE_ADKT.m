@@ -56,7 +56,7 @@ methods
 
     function run(Algo, Prob)
         % Initialization
-        population = Initialization(Algo, Prob, Individual_DE);
+        population = initializePopulations(Algo, Prob, Individual_DE);
         reduce_flag = false;
 
         r_suc1 = {};
@@ -157,7 +157,7 @@ methods
                     end
                     offspring1 = Algo.Generation_1(parent1, transpop1, population{t}, union, pop_pbest);
                     offspring1 = Algo.Evaluation(offspring1, Prob, t);
-                    [~, replace1] = Selection_Tournament(parent1, offspring1);
+                    [~, replace1] = replacePairwise(parent1, offspring1);
                     replace1 = reshape(replace1, 1, []);
                     n_succ1 = length(find(replace1 == 1));
                     r_succ1 = n_succ1 / length(parent1);
@@ -170,7 +170,7 @@ methods
                     transpop2 = population{k}(transfer_idx2);
                     offspring2 = Algo.Generation_1(parent2, transpop2, population{t}, union, pop_pbest);
                     offspring2 = Algo.Evaluation(offspring2, Prob, t);
-                    [~, replace2] = Selection_Tournament(parent2, offspring2);
+                    [~, replace2] = replacePairwise(parent2, offspring2);
                     replace2 = reshape(replace2, 1, []);
                     n_succ2 = length(find(replace2 == 1));
                     r_succ2 = n_succ2 / length(parent2);
@@ -183,7 +183,7 @@ methods
                 if length(parent3) > 0
                     offspring3 = Algo.Generation_3(parent3, population{t}, union, pop_pbest);
                     offspring3 = Algo.Evaluation(offspring3, Prob, t);
-                    [~, replace3] = Selection_Tournament(parent3, offspring3);
+                    [~, replace3] = replacePairwise(parent3, offspring3);
                     replace3 = reshape(replace3, 1, []);
                     n_succ3 = length(find(replace3 == 1));
                     r_succ3 = n_succ3 / length(parent3);
@@ -280,7 +280,7 @@ methods
                 parent(i).F * (population(pbest).Dec - transpop(i).Dec) + ...
                 parent(i).F * (population(x1).Dec - union(x2).Dec);
 
-            offspring1(i).Dec = DE_Crossover(offspring1(i).Dec, transpop(i).Dec, parent(i).CR);
+            offspring1(i).Dec = binomialCrossover(offspring1(i).Dec, transpop(i).Dec, parent(i).CR);
 
             % offspring(i).Dec(offspring(i).Dec > 1) = 1;
             % offspring(i).Dec(offspring(i).Dec < 0) = 0;
@@ -305,7 +305,7 @@ methods
             offspring3(i).Dec = parent3(i).Dec + ...
                 parent3(i).F * (population(pbest).Dec - parent3(i).Dec) + ...
                 parent3(i).F * (population(x1).Dec - union(x2).Dec);
-            offspring3(i).Dec = DE_Crossover(offspring3(i).Dec, parent3(i).Dec, parent3(i).CR);
+            offspring3(i).Dec = binomialCrossover(offspring3(i).Dec, parent3(i).Dec, parent3(i).CR);
 
             offspring3(i).Dec = BoundaryMidpoint(offspring3(i).Dec, parent3(i).Dec);
         end

@@ -12,7 +12,7 @@ ps = Params.ps; qs = Params.qs;
 x = mapminmax('apply', PopDec', ps); x = x';
 
 for i = 1:100
-    sum_y = testNet(x, net, Params);
+    sum_y = predictDropoutNetwork(x, net, Params);
     sum_y = mapminmax('reverse', sum_y', qs); sum_y = sum_y';
     sum_ysq = sum_y.^2;
     result(i).y = sum_y;

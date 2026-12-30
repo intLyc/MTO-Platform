@@ -46,7 +46,7 @@ methods
 
     function run(Algo, Prob)
         % Initialization
-        population = Initialization(Algo, Prob, Individual_PSO);
+        population = initializePopulations(Algo, Prob, Individual_PSO);
 
         % Initialize PSO parameter
         for t = 1:Prob.T
@@ -90,7 +90,7 @@ methods
             % Position update
             population(i).Dec = population(i).Dec + population(i).V;
 
-            population(i).Dec = BoundaryClip(population(i).Dec);
+            population(i).Dec = clipNormalizedDecisions(population(i).Dec);
         end
     end
 end

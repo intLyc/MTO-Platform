@@ -1,4 +1,4 @@
-classdef MOSCP < Problem
+classdef MOSCP < HVPointProblem
 % <Multi-task> <Multi-objective> <None/Competitive>
 
 % Multi-objective Sensor Coverage Problem
@@ -29,8 +29,8 @@ properties
 end
 
 methods
-    function Prob = MOSCP(name)
-        Prob = Prob@Problem(name);
+    function Prob = MOSCP(varargin)
+        Prob = Prob@HVPointProblem(varargin{:});
         Prob.maxFE = 1000 * 50 * Prob.TaskNum;
     end
 
@@ -78,12 +78,8 @@ methods
         end
     end
 
-    function optimum = getOptimum(Prob)
-        % HV reference point, not a true Pareto front. Use HV, not IGD/IGD+.
-        optimum = cell(1, Prob.T);
-        for t = 1:Prob.T
-            optimum{t} = [80, 40];
-        end
+    function points = getRefPoint(Prob)
+        points = arrayfun(@(d) sensorHVPoint('MOSCP',d/3), Prob.D, 'UniformOutput',false);
     end
 end
 end

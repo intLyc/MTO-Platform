@@ -55,7 +55,7 @@ methods
 
     function run(Algo, Prob)
         % Initialization
-        population = Initialization(Algo, Prob, Individual_DE);
+        population = initializePopulations(Algo, Prob, Individual_DE);
         RMP = Algo.RMP0 * ones(Prob.T, Prob.T);
         delta_rmp = Prob.N / Prob.maxFE;
         delta_rmp = delta_rmp * (Prob.T^2 - Prob.T);
@@ -199,7 +199,7 @@ methods
                 offspring(i).Dec = population(i).Dec + ...
                     population(i).F * (c_pop(c_pbest).Dec - population(i).Dec) + ...
                     population(i).F * (c_pop(x1).Dec - c_union(x2).Dec);
-                offspring(i).Dec = DE_Crossover(offspring(i).Dec, population(i).Dec, population(i).CR);
+                offspring(i).Dec = binomialCrossover(offspring(i).Dec, population(i).Dec, population(i).CR);
                 flag(i) = 1;
             else
                 pbest = pop_pbest(randi(length(pop_pbest)));
@@ -215,7 +215,7 @@ methods
                 offspring(i).Dec = population(i).Dec + ...
                     population(i).F * (population(pbest).Dec - population(i).Dec) + ...
                     population(i).F * (population(x1).Dec - union(x2).Dec);
-                offspring(i).Dec = DE_Crossover(offspring(i).Dec, population(i).Dec, population(i).CR);
+                offspring(i).Dec = binomialCrossover(offspring(i).Dec, population(i).Dec, population(i).CR);
             end
 
             % offspring(i).Dec(offspring(i).Dec > 1) = 1;

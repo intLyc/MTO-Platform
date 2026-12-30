@@ -53,7 +53,7 @@ methods
 
     function run(Algo, Prob)
         % Initialization
-        population = Initialization(Algo, Prob, Individual_PSO);
+        population = initializePopulations(Algo, Prob, Individual_PSO);
         for t = 1:Prob.T
             in_list{t} = [];
             out_list{t} = [];
@@ -92,7 +92,7 @@ methods
                     end
                 end
 
-                [~, replace] = Selection_Tournament(old_population, population{t});
+                [~, replace] = replacePairwise(old_population, population{t});
                 OldDec = old_population(replace).Decs;
                 NewDec = population{t}(replace).Decs;
                 in_list{t} = [in_list{t}; OldDec];
@@ -133,7 +133,7 @@ methods
                 % Position update
                 population(i).Dec = population(i).Dec + population(i).V;
             end
-            population(i).Dec = BoundaryClip(population(i).Dec);
+            population(i).Dec = clipNormalizedDecisions(population(i).Dec);
         end
     end
 end

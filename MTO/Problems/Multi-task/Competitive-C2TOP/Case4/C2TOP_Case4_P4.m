@@ -8,14 +8,7 @@ classdef C2TOP_Case4_P4 < Problem
         end
 
         function setTasks(Prob)
-            Tasks = benchmark_CEC17_MTSO_Competitive(4, 4);
-            Prob.T = length(Tasks);
-            for t = 1:Prob.T
-                Prob.D(t) = Tasks(t).Dim;
-                Prob.Fnc{t} = Tasks(t).Fnc;
-                Prob.Lb{t} = Tasks(t).Lb;
-                Prob.Ub{t} = Tasks(t).Ub;
-            end
+            assignBenchmarkTasks(Prob, benchmark_CEC17_MTSO_Competitive(4, 4));
         end
     end
 end

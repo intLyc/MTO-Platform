@@ -7,30 +7,27 @@ curves = strcmp(kind, 'Convergence');
 if isempty(options)
     app = result;
     options = struct();
-    if curves
-        values = app.EResultConvergeData;
-        msg = 'Select calculated metric data from table first!';
-    else
-        values = app.EResultParetoData;
-        msg = 'Select calculated multi-objective metric data from table first!';
-    end
-    if strcmp(app.EDataTypeDropDown.Value, 'Reps') || isempty(values) || isempty(app.ETableSelected)
-        figs = gobjects(0);
-        uiconfirm(app.MToPUIFigure, msg, 'warning', 'Icon', 'warning');
+    figs = gobjects(0);
+    cells = app.ETableSelected;
+    if isempty(cells) || any(cells(:,1)>size(app.EResultTableData,1)) || ...
+            any(cells(:,2)>size(app.EResultTableData,2))
+        uialert(app.MToPUIFigure,'Select cells in the current metric table first.', ...
+            'No selection','Icon','warning');
         return;
     end
+    if ~PrepareExperimentPlot(app,kind), return; end
     result = struct();
     result.Name = app.EDataTypeDropDown.Value;
     result.RowName = app.EUITable.RowName;
     result.ColumnName = app.EUITable.ColumnName;
     if curves
-        result.ConvergeData = values;
+        result.ConvergeData = app.EResultConvergeData;
         options.Mode = app.EConvergeTypeDropDown.Value;
     else
-        result.ParetoData = values;
+        result.ParetoData = app.EResultParetoData;
         result.TableData = app.EResultTableData;
     end
-    options.Cells = app.ETableSelected;
+    options.Cells = cells;
     options.Split = app.ESplitCheckBox.Value;
     options.Visible = get(groot, 'DefaultFigureVisible');
 end

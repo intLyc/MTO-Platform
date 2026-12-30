@@ -50,9 +50,9 @@ methods
     end
 
     function run(Algo, Prob)
-        population = Initialization(Algo, Prob, Individual);
+        population = initializePopulations(Algo, Prob, Individual);
         for t = 1:Prob.T
-            FrontNo{t} = NDSort(population{t}.Objs, inf);
+            FrontNo{t} = sortNondominated(population{t}.Objs, inf);
         end
 
         while Algo.notTerminated(Prob, population)
@@ -70,9 +70,9 @@ methods
         for i = 1:ceil(length(population) / 2)
             p1 = i; p2 = i + fix(length(population) / 2);
             offspring(i) = population(p1);
-            offspring(i).Dec = GA_Crossover(population(p1).Dec, population(p2).Dec, Algo.MuC);
-            offspring(i).Dec = GA_Mutation(offspring(i).Dec, Algo.MuM);
-            offspring(i).Dec = BoundaryClip(offspring(i).Dec);
+            offspring(i).Dec = simulatedBinaryCrossover(population(p1).Dec, population(p2).Dec, Algo.MuC);
+            offspring(i).Dec = polynomialMutation(offspring(i).Dec, Algo.MuM);
+            offspring(i).Dec = clipNormalizedDecisions(offspring(i).Dec);
         end
     end
 
@@ -102,110 +102,11 @@ methods
         population(LastFront(worst)) = [];
     end
 
-    function FrontNo = UpdateFront(Algo, PopObj, FrontNo, x)
-        % Update the front No. of each solution when a solution is added or deleted
-
-        [N, M] = size(PopObj);
+    function FrontNo = UpdateFront(~, PopObj, FrontNo, x)
         if nargin < 4
-            % Add a new solution (has been stored in the last of PopObj)
-            FrontNo = [FrontNo, 0];
-            Move = false(1, N);
-            Move(N) = true;
-            CurrentF = 1;
-            % Locate the front No. of the new solution
-            while true
-                Dominated = false;
-                for i = 1:N - 1
-                    if FrontNo(i) == CurrentF
-                        m = 1;
-                        while m <= M && PopObj(i, m) <= PopObj(end, m)
-                            m = m + 1;
-                        end
-                        Dominated = m > M;
-                        if Dominated
-                            break;
-                        end
-                    end
-                end
-                if ~Dominated
-                    break;
-                else
-                    CurrentF = CurrentF + 1;
-                end
-            end
-            % Move down the dominated solutions front by front
-            while any(Move)
-                NextMove = false(1, N);
-                for i = 1:N
-                    if FrontNo(i) == CurrentF
-                        Dominated = false;
-                        for j = 1:N
-                            if Move(j)
-                                m = 1;
-                                while m <= M && PopObj(j, m) <= PopObj(i, m)
-                                    m = m + 1;
-                                end
-                                Dominated = m > M;
-                                if Dominated
-                                    break;
-                                end
-                            end
-                        end
-                        NextMove(i) = Dominated;
-                    end
-                end
-                FrontNo(Move) = CurrentF;
-                CurrentF = CurrentF + 1;
-                Move = NextMove;
-            end
+            FrontNo = updateFrontRanks(PopObj, FrontNo);
         else
-            % Delete the x-th solution
-            Move = false(1, N);
-            Move(x) = true;
-            CurrentF = FrontNo(x) + 1;
-            while any(Move)
-                NextMove = false(1, N);
-                for i = 1:N
-                    if FrontNo(i) == CurrentF
-                        Dominated = false;
-                        for j = 1:N
-                            if Move(j)
-                                m = 1;
-                                while m <= M && PopObj(j, m) <= PopObj(i, m)
-                                    m = m + 1;
-                                end
-                                Dominated = m > M;
-                                if Dominated
-                                    break;
-                                end
-                            end
-                        end
-                        NextMove(i) = Dominated;
-                    end
-                end
-                for i = 1:N
-                    if NextMove(i)
-                        Dominated = false;
-                        for j = 1:N
-                            if FrontNo(j) == CurrentF - 1 && ~Move(j)
-                                m = 1;
-                                while m <= M && PopObj(j, m) <= PopObj(i, m)
-                                    m = m + 1;
-                                end
-                                Dominated = m > M;
-                                if Dominated
-                                    break;
-                                end
-                            end
-                        end
-                        NextMove(i) = ~Dominated;
-                    end
-                end
-                FrontNo(Move) = CurrentF - 2;
-                CurrentF = CurrentF + 1;
-                Move = NextMove;
-            end
-            FrontNo(x) = [];
+            FrontNo = updateFrontRanks(PopObj, FrontNo, x);
         end
     end
 

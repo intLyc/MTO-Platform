@@ -23,7 +23,7 @@ function result = IGD_CMT(MTOData, varargin)
 %--------------------------------------------------------------------------
 
 result = CreateMetricResult(MTOData, 'Min', false, false);
-result = ComputeParetoMetric(MTOData, result, true, @prepare, varargin{:});
+result = ComputeParetoMetric(MTOData, result, true, @prepare, mfilename, varargin{:});
 end
 
 function evaluate = prepare(~, ~, ~, reference)

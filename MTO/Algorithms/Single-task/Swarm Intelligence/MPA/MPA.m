@@ -40,7 +40,7 @@ methods
 
     function run(Algo, Prob)
         % Initialization
-        population = Initialization(Algo, Prob, Individual);
+        population = initializePopulations(Algo, Prob, Individual);
         dim = max(Prob.D);
 
         while Algo.notTerminated(Prob, population)
@@ -61,7 +61,7 @@ methods
                 % Evaluation
                 offspring = Algo.Evaluation(offspring, Prob, t);
                 % Selection
-                population{t} = Selection_Tournament(population{t}, offspring);
+                population{t} = replacePairwise(population{t}, offspring);
             end
         end
     end
@@ -107,7 +107,7 @@ methods
         end
 
         for i = 1:n
-            offspring(i).Dec = BoundaryClip(offspring(i).Dec);
+            offspring(i).Dec = clipNormalizedDecisions(offspring(i).Dec);
         end
     end
 

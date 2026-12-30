@@ -32,8 +32,12 @@ switch method.DefiningClass.Name
             records = algorithm.TaskHistory{t};
             if isempty(records), continue; end
             fe = [records.FE];
-            [history.TaskCheckpointFE(t,:), history.CheckpointIndices(t,:)] = ...
-                SampleResultByFE(fe, fe, count);
+            [history.TaskCheckpointFE(t,:), ids] = SampleResultByFE(fe, fe, count);
+            % Compact histories have fewer rows than original evaluations.
+            if ~isempty(algorithm.TaskBatchIndices)
+                ids = algorithm.TaskBatchIndices{t}(ids);
+            end
+            history.CheckpointIndices(t,:) = ids;
         end
 end
 end

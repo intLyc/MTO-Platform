@@ -24,5 +24,5 @@ Dec(vioLow) = rndLower(vioLow);
 rndUpper = ParentDec + rand(size(ParentDec)) .* (1 - ParentDec);
 vioUp = Dec > 1;
 Dec(vioUp) = rndUpper(vioUp);
-Dec = BoundaryClip(Dec);
+Dec = clipNormalizedDecisions(Dec);
 end

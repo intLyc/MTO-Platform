@@ -73,7 +73,7 @@ methods
         if any(~crossover)
             offspringDec(~crossover, :) = Algo.mutateRows(parentDec(~crossover, :));
         end
-        offspringDec = BoundaryClip(offspringDec);
+        offspringDec = clipNormalizedDecisions(offspringDec);
 
         for i = 1:n
             offspring(i).Dec = offspringDec(i, :);

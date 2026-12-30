@@ -145,7 +145,7 @@ methods (Access = protected)
     function p = selectPopulation(~,parent,child)
         % Pairwise tournaments retain the better parent/offspring candidate.
         n=numel(child); p=parent;
-        [p(1:n),~]=Selection_Tournament(parent(1:n),child);
+        [p(1:n),~]=replacePairwise(parent(1:n),child);
     end
 end
 

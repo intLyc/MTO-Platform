@@ -1,0 +1,4 @@
+[
+  {"Name": "MOSCP2", "Task": 3, "HVPoint": [110, 70], "Source": "MToP sensor default"},
+  {"Name": "MOSCP2", "Task": 4, "HVPoint": [110, 70], "Source": "MToP sensor default"}
+]

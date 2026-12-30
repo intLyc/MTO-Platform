@@ -34,7 +34,7 @@ classdef MO_CMA_ES < Algorithm
 
 methods
     function run(Algo, Prob)
-        population = Initialization(Algo, Prob, Individual_MOCMA);
+        population = initializePopulations(Algo, Prob, Individual_MOCMA);
         ptarget = 1/5.5;
         for t = 1:Prob.T
             for i = 1:Prob.N
@@ -53,14 +53,14 @@ methods
                     offspring(i) = population{t}(i);
                     offspring(i).x = mvnrnd(population{t}(i).x, population{t}(i).sigma^2 * population{t}(i).C, 1);
                     offspring(i).Dec = offspring(i).x;
-                    offspring(i).Dec = BoundaryClip(offspring(i).Dec);
+                    offspring(i).Dec = clipNormalizedDecisions(offspring(i).Dec);
                 end
                 offspring = Algo.Evaluation(offspring, Prob, t);
 
                 % Calculate the fitness
                 Q = [population{t}, offspring];
                 PopObj = Q.Objs + repmat(1e-6 * sum((cat(1, Q.x) - Q.Decs).^2, 2), 1, Prob.M(t));
-                FrontNo = NDSort(PopObj, inf);
+                FrontNo = sortNondominated(PopObj, inf);
                 CrowdDis = CrowdingDistance(PopObj, FrontNo);
                 [~, rank] = sortrows([FrontNo; -CrowdDis]');
                 [~, fitness] = sort(rank);

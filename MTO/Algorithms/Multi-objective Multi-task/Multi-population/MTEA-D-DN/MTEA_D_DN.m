@@ -49,7 +49,7 @@ methods
         % Initialize
         for t = 1:Prob.T
             % Generate the weight vectors
-            [W{t}, N{t}] = UniformPoint(Prob.N, Prob.M(t));
+            [W{t}, N{t}] = generateUniformPoints(Prob.N, Prob.M(t));
             DT{t} = ceil(N{t} / 20);
 
             % Detect the neighbours of each solution
@@ -135,10 +135,10 @@ methods
         offspring = population(1);
 
         offspring.Dec = population(1).Dec + Algo.F * (population(2).Dec - population(3).Dec);
-        offspring.Dec = DE_Crossover(offspring.Dec, population(1).Dec, Algo.CR);
-        offspring.Dec = GA_Mutation(offspring.Dec, Algo.MuM);
+        offspring.Dec = binomialCrossover(offspring.Dec, population(1).Dec, Algo.CR);
+        offspring.Dec = polynomialMutation(offspring.Dec, Algo.MuM);
 
-        offspring.Dec = BoundaryClip(offspring.Dec);
+        offspring.Dec = clipNormalizedDecisions(offspring.Dec);
     end
 end
 end

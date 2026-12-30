@@ -28,7 +28,7 @@ methods
         CR_pool = [0.1, 0.2, 1.0];
 
         % Initialization
-        population = Initialization(Algo, Prob, Individual);
+        population = initializePopulations(Algo, Prob, Individual);
 
         while Algo.notTerminated(Prob, population)
             for t = 1:Prob.T
@@ -38,7 +38,7 @@ methods
                 offspring = Algo.Evaluation(offspring, Prob, t);
                 % Selection
                 archive = offspring(offspring.CVs > population{t}.CVs & offspring.Objs < population{t}.Objs);
-                [population{t}] = Selection_Tournament(population{t}, offspring);
+                [population{t}] = replacePairwise(population{t}, offspring);
 
                 % Replace Operator
                 N = round(max(5, length(population{t}) / 2)); % the maximum number of vectors to be replaced
@@ -92,7 +92,7 @@ methods
                 offspring(i).Dec = population(x1).Dec + ...
                     F * (population(best).Dec - population(x1).Dec) + ...
                     F * (population(x2).Dec - population(x3).Dec);
-                offspring(i).Dec = DE_Crossover(offspring(i).Dec, population(i).Dec, CR);
+                offspring(i).Dec = binomialCrossover(offspring(i).Dec, population(i).Dec, CR);
             else
                 % current-to-rand
                 offspring(i).Dec = population(i).Dec + ...

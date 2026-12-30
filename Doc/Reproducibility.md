@@ -4,9 +4,9 @@
 
 ## Record new experiments
 
-- `mto_run`, `mto_solve` and agent runs record metadata by default. For `mto_run`, use `'Save_Meta',false` to omit it.
-- Legacy positional calls retain their field layout. For legacy name-value calls use `'Save_Meta',true`. The GUI setting `setpref('MToP','SaveMeta',true)` persists across sessions. Disable it with `setpref('MToP','SaveMeta',false)`.
-- A specified seed uses Threefry and the same sequence for each problem and algorithm. Repetition r uses Global_Seed + r − 1. The new interfaces default to 2333. Legacy calls retain their random default. GUI runs with the seed control off keep an empty seed list.
+- `mto_run`, `mto_solve` and agent runs record metadata by default. For `mto_run`, use `'SaveMeta',false` to omit it.
+- Legacy positional calls retain their field layout. For legacy name-value calls use `'SaveMeta',true`. The GUI setting `setpref('MToP','SaveMeta',true)` persists across sessions. Disable it with `setpref('MToP','SaveMeta',false)`.
+- A specified seed uses Threefry and the same sequence for each problem and algorithm. Repetition r uses GlobalSeed + r − 1. The new interfaces default to 2333. Legacy calls retain their random default. GUI runs with the seed control off keep an empty seed list.
 
 | Schema 2 metadata | Interpretation |
 | --- | --- |
@@ -19,7 +19,7 @@
 | Processing, Sources, SourceIndex, SourceAxes | Transformations, original metadata and source coordinates for mixed experiments |
 | PartialDec, UnalignedDec | Decisions available for only some records or sampled independently of Obj and CV |
 
-Existing experimental settings still live in Problems and Algorithms. `Environment.SharedSHA256` records a common set of platform files, including some that a particular solver may never call. This is a diagnostic check. Preserve the full source code, external inputs, licenses, environments and project configuration separately. Anonymous closures with the same text can capture different values. Record an application Version and InputFiles and verify the model inputs before rerunning.
+Existing experimental settings still live in Problems and Algorithms. For selected solvers and suites, `Meta.Experiment.Algorithms(i).Helpers` and `Meta.Experiment.Problems(i).Helpers` record checksums for indirect dependencies, including parent classes, shared operators, benchmark readers and MEX wrappers. Replay compares only the keys recorded in the archive. A match cannot verify unrecorded dependencies. `Environment.SharedSHA256` records a common set of platform files, including some that a particular solver may never call. This is a diagnostic check. Preserve the full source code, external inputs, licenses, environments and project configuration separately. Anonymous closures with the same text can capture different values. Record an application Version and InputFiles and verify the model inputs before rerunning.
 
 The [planar arm benchmark (PKACP)](../MTO/Problems/Real-world%20Applications/Planar%20Kinematic%20Arm%20Control%20Problem/PKACP.m) generates a task instance on first use and normally reuses its local `cvt_d*_nt*.mat` file. The optimization seed alone cannot recreate this instance. New runs with metadata store the two parameters of each task in `Meta.Experiment.Problems(i).TaskParameters`. Replay uses those values without reading or changing the local cache. Preserve the original cache for older runs that lack the parameters.
 
@@ -43,6 +43,8 @@ For sensitive simulations, use the original MATLAB release. In a four-input chec
 
 ## Histories and transformations
 
+Replay constructs a new solver. If your algorithm uses earlier generations, set [`KeepAllHistory = true`](Migration-1x.md#access-earlier-generations) in its constructor. An assignment on the original instance applies only to that object.
+
 Ordinary runs record total FE at actual checkpoints. Task plots retain the platform convention of average FE per task (total divided by T). Task streams record local task evaluations independently. Their problem-level curves retain budget-based coordinates where a common measured clock is unavailable. Repeated coordinates and budget overshoot are valid. Historical files without aligned records keep the original plotting rule or their stored curve.
 
 [Split and merge](Command-Line.md#combine-runs-across-versions) retain source coordinates across repeated operations. Parts split from the same recorded experiment can be recombined and replayed in a different order. If only some configurations match, inspect each returned group separately. Select one source at a time for replay. Missing seeds and evaluation counts stay unknown. Keep raw archives for replay after shortening or rounding histories.
@@ -63,16 +65,24 @@ end
 
 ## Metric caches and path resolution
 
-Historical caches are read as saved. Use `'UseCache',false` for a separate fresh calculation or `'ForceRecompute',true` to update requested entries. An explicit base refresh invalidates unrefreshed dependants. Incompatible versioned caches and relative metrics are discarded during merges. Recompute relative metrics on the entire comparison set. Serial Monte Carlo HV depends on the random stream. Parallel Monte Carlo also depends on worker streams.
+Absolute measurements are kept through compatible splits and merges even when the original implementation is absent or its checksum has changed. Different provenance records do not prove a shared implementation. MToP retains the measured values without attaching a single new code version or RNG state to a mixed calculation. Relative metrics must be recomputed on the new comparison set. Feasible rate is re-aggregated when repetitions change.
 
-Run `mto_doctor` to check toolboxes, name collisions and [native benchmark files](Command-Line.md#native-benchmarks). For selected algorithms and native benchmarks, `Experiment` also records checksums of the helpers or MEX binaries used by the run. A different checksum is a reason to check the implementation and compare numerical results.
+`Meta.PartialMetrics` is optional. It holds an absolute metric's original result, the covered problem, algorithm and repetition indices, and the recorded stamp when known. `mto_inspect` lists the metric names. Splitting out a complete range restores the original entry. A score table can be complete while only some sources have curves or Pareto populations. These plots and their source checksums are retained in the same blocks. Data already discarded by an older merge must be recovered from the source files. A normal request may fill gaps and reuse verified observations. The cache hit flag only indicates a complete hit.
+
+Saved scores remain subject to reference checks at analysis time. Fixed HV records its actual points in the 1.x cache location. Versioned fixed HV and derived IGD calculations also record reference digests. Plot overlays contain verified fronts only. Use `'UseCache',false` to obtain a separate fresh calculation or `'ForceRecompute',true` to replace requested scores. Explicitly refreshing a base invalidates dependent entries that were left out. A [reference override](References.md) bypasses the original cache and preserves the archive. Monte Carlo HV depends on the analysis RNG and, in parallel, the worker streams.
+
+Run `mto_doctor` to check toolboxes, name collisions and [native benchmark files](Command-Line.md#native-benchmarks). `Environment.SharedSHA256` records the current shared operator implementations. Previously recorded 1.x names still resolve through [compatibility functions](../MTO/Compatibility/), so replay can flag their changed code. For selected algorithms and benchmark suites, `Experiment.Algorithms(i).Helpers` and `Experiment.Problems(i).Helpers` identify additional operators, task builders, evaluation functions and MEX binaries used by each entry. An older record can lack these optional checksums. A different checksum is a reason to check the implementation and compare numerical results.
 
 ## Changes affecting earlier results
 
 Loading an archive keeps its recorded values. A new run or a fresh metric calculation can differ for the following reasons.
 
+- **Multi-objective references.** Earlier versions could display IGD from a lone HV point. Those values are ineligible for new comparisons. Check `mto_reference` before interpreting a historical score. An automatic report can select a different metric for such data.
+- **Sensor coverage.** MOSCP2 now uses `[110 70]` for the default third and fourth tasks. The old point could only give zero volume there. Solver trajectories are unchanged. Recalculate fixed HV from the saved populations under [one common protocol](References.md#sensor-coverage-problems) for all competitors. Keep historical scores separate.
 - **Random streams.** Seeded serial and parallel runs use Threefry. A seed alone cannot identify an earlier generator, the order of random draws or the solver revision.
 - **Solver settings.** SaDE and TRADE now apply `LP` and `G1`. CEDE-DRL and VMCH apply their full parameter lists in display order. Earlier direct calls with nine and seven values, respectively, are still accepted.
 - **Training and sampling.** CEDE-DRL and SSLT now call their own training and update functions regardless of path order. SSLT-GA samples the actual population. SSLT-GA and SSLT-DE bound the requested sample size by the available individuals.
+- **Constraint learning.** CCEF-ECHT and CEDE-DRL now rank both populations together. The old row inputs gave two zero counts for populations of size two or larger. This can change weights and selection even at ordinary budgets. Rerun these algorithms for comparisons using the corrected rule. If the learning period yields no observations, these two solvers and CORCO issue `MToP:EmptyLearningPeriod` once per run and use the existing fallback weights without extra evaluations.
+- **Constrained benchmarks.** CEC17-CSO 18 and 27 now compute the equality constraint separately for each candidate. The old batch shared a term from the first candidate. Feasibility and selection can change, so rerun all affected algorithms, including those using these tasks through another suite. CEC17-CSO 8 uses complete pairs for odd dimensions and keeps all coordinates in the objective. CEC20-RWCO 33 promotes single-precision inputs to double for the sparse system. Standard even-dimensional CSO 8 and double-precision RWCO 33 retain their previous calculations.
 - **CMO-LKT.** The solver accepts three values each for `F` and `CR`, requires five equal niches with at least four individuals each, and bounds donor and mutation indices. The second task now evaluates and compares the mutant in its own niche. Results may differ even with the original defaults.
 - **Benchmarks and analysis.** Rebuilt MEX binaries can introduce floating-point roundoff. Four-objective HV is exact, `Obj_MTS` handles nearly identical objectives, and [statistical comparisons](../MTO/Shared/Statistics/README.md) account for ties and failed runs. Use the same metric implementation, comparison set and test options for a new comparison.

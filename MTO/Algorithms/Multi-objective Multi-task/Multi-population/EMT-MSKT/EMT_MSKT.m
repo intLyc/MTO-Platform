@@ -44,7 +44,7 @@ methods
 
     function run(Algo, Prob)
         % Initialize
-        population = Initialization(Algo, Prob, Individual_MSKT);
+        population = initializePopulations(Algo, Prob, Individual_MSKT);
         Model = cell(1, Prob.T); partition = cell(1, Prob.T); ktp = cell(1, Prob.T);
         Fitness = cell(1, Prob.T); rank = cell(1, Prob.T); ElitPop = cell(1, Prob.T);
         Sim = cell(Prob.T, Prob.T); Select = cell(Prob.T, Prob.T);
@@ -116,7 +116,7 @@ methods
                 sd = alpha * ds * Qs * Qt';
                 vec = sd + d2;
                 vec = real(vec);
-                vec = BoundaryClip(vec);
+                vec = clipNormalizedDecisions(vec);
                 offspring(randi(Prob.N)).Dec = vec;
                 offspring = Algo.Evaluation(offspring, Prob, t);
                 population{t} = [population{t}, offspring];
@@ -179,7 +179,7 @@ methods
                     pp1 = population{t};
                 end
                 pp1 = pp1(randperm(length(pp1), 2));
-                Xp = GA_Mutation(rand() * (pp1(1).Dec - pp1(2).Dec), 20);
+                Xp = polynomialMutation(rand() * (pp1(1).Dec - pp1(2).Dec), 20);
                 X = Xs + Xp;
                 pp = [population{t}(current1), population{k}(current2)];
                 pp = pp(randperm(length(pp), 2));
@@ -190,8 +190,8 @@ methods
             else
                 offspring(i).Dec = x1Dec + offspring(i).F * (x2Dec - x3Dec);
             end
-            offspring(i).Dec = DE_Crossover(offspring(i).Dec, xiDec, offspring(i).CR);
-            offspring(i).Dec = BoundaryClip(offspring(i).Dec);
+            offspring(i).Dec = binomialCrossover(offspring(i).Dec, xiDec, offspring(i).CR);
+            offspring(i).Dec = clipNormalizedDecisions(offspring(i).Dec);
             idx = find(isnan(offspring(i).Dec));
             offspring(i).Dec(idx) = rand(1, length(idx));
             offspring(i).Dec = real(offspring(i).Dec);

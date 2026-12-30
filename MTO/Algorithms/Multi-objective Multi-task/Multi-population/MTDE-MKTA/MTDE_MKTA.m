@@ -41,7 +41,7 @@ methods
 
     function run(Algo, Prob)
         % Initialization
-        population = Initialization(Algo, Prob, Individual_MKTA);
+        population = initializePopulations(Algo, Prob, Individual_MKTA);
         for t = 1:Prob.T
             for i = 1:Prob.N
                 population{t}(i).F = 0.2 + rand();
@@ -147,8 +147,8 @@ methods
             end
 
             offspring(i).Dec = xDec1 + offspring(i).F * (xDec2 - xDec3);
-            offspring(i).Dec = DE_Crossover(offspring(i).Dec, xDeci, offspring(i).CR);
-            offspring(i).Dec = BoundaryClip(offspring(i).Dec);
+            offspring(i).Dec = binomialCrossover(offspring(i).Dec, xDeci, offspring(i).CR);
+            offspring(i).Dec = clipNormalizedDecisions(offspring(i).Dec);
         end
     end
 end

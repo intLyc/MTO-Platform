@@ -58,7 +58,7 @@ methods
         operator = split(Algo.Operator, '/');
 
         % Initialization
-        population = Initialization(Algo, Prob, Individual);
+        population = initializePopulations(Algo, Prob, Individual);
 
         init_pop_dec = {};
         for t = 1:Prob.T
@@ -94,12 +94,12 @@ methods
                         his_best_dec = his_pop_dec(1:inject_num, 1:Prob.D(k));
 
                         % autoencoding transfer
-                        inject = mDA(init_pop_dec{t}, init_pop_dec{k}, his_best_dec);
+                        inject = mapEliteDecisions(init_pop_dec{t}, init_pop_dec{k}, his_best_dec);
 
                         for i = 1:size(inject, 1)
                             c = Individual();
                             c.Dec = [inject(i, :), rand(1, max(Prob.D) - Prob.D(t))];
-                            c.Dec = BoundaryClip(c.Dec);
+                            c.Dec = clipNormalizedDecisions(c.Dec);
                             inject_pop = [inject_pop, c];
                         end
                     end
@@ -108,7 +108,7 @@ methods
                 end
 
                 offspring = Algo.Evaluation(offspring, Prob, t);
-                population{t} = Selection_Elit(population{t}, offspring);
+                population{t} = selectEliteSurvivors(population{t}, offspring);
             end
         end
     end
@@ -122,13 +122,13 @@ methods
             offspring(count) = population(p1);
             offspring(count + 1) = population(p2);
 
-            [offspring(count).Dec, offspring(count + 1).Dec] = GA_Crossover(population(p1).Dec, population(p2).Dec, Algo.GA_MuC);
+            [offspring(count).Dec, offspring(count + 1).Dec] = simulatedBinaryCrossover(population(p1).Dec, population(p2).Dec, Algo.GA_MuC);
 
-            offspring(count).Dec = GA_Mutation(offspring(count).Dec, Algo.GA_MuM);
-            offspring(count + 1).Dec = GA_Mutation(offspring(count + 1).Dec, Algo.GA_MuM);
+            offspring(count).Dec = polynomialMutation(offspring(count).Dec, Algo.GA_MuM);
+            offspring(count + 1).Dec = polynomialMutation(offspring(count + 1).Dec, Algo.GA_MuM);
 
             for x = count:count + 1
-                offspring(x).Dec = BoundaryClip(offspring(x).Dec);
+                offspring(x).Dec = clipNormalizedDecisions(offspring(x).Dec);
             end
             count = count + 2;
         end
@@ -141,9 +141,9 @@ methods
             A(A == i) = []; x1 = A(1); x2 = A(2); x3 = A(3);
 
             offspring(i).Dec = population(x1).Dec + Algo.DE_F * (population(x2).Dec - population(x3).Dec);
-            offspring(i).Dec = DE_Crossover(offspring(i).Dec, population(i).Dec, Algo.DE_CR);
+            offspring(i).Dec = binomialCrossover(offspring(i).Dec, population(i).Dec, Algo.DE_CR);
 
-            offspring(i).Dec = BoundaryClip(offspring(i).Dec);
+            offspring(i).Dec = clipNormalizedDecisions(offspring(i).Dec);
         end
     end
 end

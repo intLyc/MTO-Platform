@@ -1,4 +1,7 @@
 classdef Individual
+%INDIVIDUAL Value class. A population stores one individual per element.
+% Decs, Objs and Cons stack rows in linear order for either orientation.
+% CVs returns one scalar per row. Empty populations return [] throughout.
 
 %------------------------------- Copyright --------------------------------
 % Copyright (c) Yanchi Li. You are free to use the MToP for research
@@ -8,10 +11,8 @@ classdef Individual
 % Evolutionary Multitasking, ACM Trans. Evol. Learn. Optim., 2026"
 %--------------------------------------------------------------------------
 
-%% Individual Base Class
-
 properties
-    Dec double % Decision variables (1xD)
+    Dec double % Normalized decisions, possibly padded to max(Prob.D)
     Obj double % Objective values (1xM)
     Con double % Constraint values (1xC)
     CV double % Constraint violation (1x1)
@@ -23,7 +24,6 @@ methods
         if isempty(obj)
             value = [];
         else
-            % vertcat is the standard optimized concatenation
             value = vertcat(obj.Dec);
         end
     end
@@ -51,7 +51,6 @@ methods
         if isempty(obj)
             value = [];
         else
-            % CV is usually a scalar, simple concatenation is fast
             value = [obj.CV]';
         end
     end

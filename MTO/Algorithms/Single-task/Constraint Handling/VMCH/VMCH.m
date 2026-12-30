@@ -159,7 +159,7 @@ methods
                     cv_pair = [population{t}(i).CV, offspring(i).CV];
 
                     % Feasible Priority
-                    temp = sort_FP(obj_pair, cv_pair);
+                    temp = rankByFeasibility(obj_pair, cv_pair);
                     flag(1) = temp(1) ~= 1;
                     if flag(1)
                         Q_o = Q_o + 1 * weight{t}(1);
@@ -192,7 +192,7 @@ methods
                     end
 
                     % Epsilon Constraint 1
-                    temp = sort_EC(obj_pair, cv_pair, Ep_t);
+                    temp = rankByEpsilon(obj_pair, cv_pair, Ep_t);
                     flag(4) = temp(1) ~= 1;
                     if flag(4)
                         Q_o = Q_o + 1 * weight{t}(4);
@@ -201,7 +201,7 @@ methods
                     end
 
                     % Epsilon Constraint 2
-                    temp = sort_EC(obj_pair, cv_pair, Ep{t});
+                    temp = rankByEpsilon(obj_pair, cv_pair, Ep{t});
                     flag(5) = temp(1) ~= 1;
                     if flag(5)
                         Q_o = Q_o + 1 * weight{t}(5);
@@ -270,76 +270,7 @@ methods
     end
 
     function offspring = Generation(Algo, population, union)
-        % get top 100p% individuals
-        [~, rank] = sortrows([population.CVs, population.Objs], [1, 2]);
-        pop_pbest = rank(1:max(round(Algo.P * length(population)), 1));
-
-        for i = 1:length(population)
-            offspring(i) = population(i);
-
-            switch population(i).ST
-                case 1 % pbest + bin
-                    pbest = pop_pbest(randi(length(pop_pbest)));
-                    x1 = randi(length(population));
-                    while x1 == i || x1 == pbest
-                        x1 = randi(length(population));
-                    end
-                    x2 = randi(length(union));
-                    while x2 == i || x2 == x1 || x2 == pbest
-                        x2 = randi(length(union));
-                    end
-                    offspring(i).Dec = population(i).Dec + ...
-                        population(i).F * (population(pbest).Dec - population(i).Dec) + ...
-                        population(i).F * (population(x1).Dec - union(x2).Dec);
-                    offspring(i).Dec = DE_Crossover(offspring(i).Dec, population(i).Dec, population(i).CR);
-                case 2 % pbest + exp
-                    pbest = pop_pbest(randi(length(pop_pbest)));
-                    x1 = randi(length(population));
-                    while x1 == i || x1 == pbest
-                        x1 = randi(length(population));
-                    end
-                    x2 = randi(length(union));
-                    while x2 == i || x2 == x1 || x2 == pbest
-                        x2 = randi(length(union));
-                    end
-                    offspring(i).Dec = population(i).Dec + ...
-                        population(i).F * (population(pbest).Dec - population(i).Dec) + ...
-                        population(i).F * (population(x1).Dec - union(x2).Dec);
-                    offspring(i).Dec = DE_Crossover_Exp(offspring(i).Dec, population(i).Dec, population(i).CR);
-                case 3 % randrl + bin
-                    A = randperm(length(population), 4);
-                    A(A == i) = []; idx = A(1:3);
-                    [~, rank_temp] = sortrows([population(idx).CVs, population(idx).Objs], [1, 2]);
-                    x1 = idx(rank_temp(1));
-                    if rand < 0.5
-                        x2 = idx(rank_temp(2)); x3 = idx(rank_temp(3));
-                    else
-                        x3 = idx(rank_temp(3)); x2 = idx(rank_temp(2));
-                    end
-                    offspring(i).Dec = population(x1).Dec + population(i).F * (population(x2).Dec - population(x3).Dec);
-                    offspring(i).Dec = DE_Crossover(offspring(i).Dec, population(i).Dec, population(i).CR);
-
-                case 4 % randrl + exp
-                    A = randperm(length(population), 4);
-                    A(A == i) = []; idx = A(1:3);
-                    [~, rank_temp] = sortrows([population(idx).CVs, population(idx).Objs], [1, 2]);
-                    x1 = idx(rank_temp(1));
-                    if rand < 0.5
-                        x2 = idx(rank_temp(2)); x3 = idx(rank_temp(3));
-                    else
-                        x3 = idx(rank_temp(3)); x2 = idx(rank_temp(2));
-                    end
-                    offspring(i).Dec = population(x1).Dec + population(i).F * (population(x2).Dec - population(x3).Dec);
-                    offspring(i).Dec = DE_Crossover_Exp(offspring(i).Dec, population(i).Dec, population(i).CR);
-            end
-
-            offspring(i).Dec = BoundaryClip(offspring(i).Dec);
-
-            % vio_low = find(offspring(i).Dec < 0);
-            % offspring(i).Dec(vio_low) = (population(i).Dec(vio_low) + 0) / 2;
-            % vio_up = find(offspring(i).Dec > 1);
-            % offspring(i).Dec(vio_up) = (population(i).Dec(vio_up) + 1) / 2;
-        end
+        offspring = generateDE44Offspring(Algo, population, union);
     end
 end
 end

@@ -27,19 +27,8 @@ methods
     end
 
     function run(Algo, Prob)
-        % Initialization
-        population = Initialization(Algo, Prob, Individual);
-
-        while Algo.notTerminated(Prob, population)
-            for t = 1:Prob.T
-                % Generation
-                offspring = Algo.Generation(population{t});
-                % Evaluation
-                offspring = Algo.Evaluation(offspring, Prob, t);
-                % Selection
-                population{t} = Selection_Tournament(population{t}, offspring);
-            end
-        end
+        population = initializePopulations(Algo, Prob, Individual);
+        runPairwiseDE(Algo, Prob, population);
     end
 
     function offspring = Generation(Algo, population)
@@ -49,9 +38,9 @@ methods
             A(A == i) = []; x1 = A(1); x2 = A(2); x3 = A(3);
 
             offspring(i).Dec = population(x1).Dec + Algo.F * (population(x2).Dec - population(x3).Dec);
-            offspring(i).Dec = DE_Crossover(offspring(i).Dec, population(i).Dec, Algo.CR);
+            offspring(i).Dec = binomialCrossover(offspring(i).Dec, population(i).Dec, Algo.CR);
 
-            offspring(i).Dec = BoundaryClip(offspring(i).Dec);
+            offspring(i).Dec = clipNormalizedDecisions(offspring(i).Dec);
         end
     end
 end

@@ -37,7 +37,7 @@ methods
 
     function run(Algo, Prob)
         % Initialization
-        population = Initialization(Algo, Prob, Individual_DE);
+        population = initializePopulations(Algo, Prob, Individual_DE);
         for t = 1:Prob.T
             succ{t} = []; fail{t} = [];
             stProb{t} = ones(4, 1) / 4;
@@ -72,7 +72,7 @@ methods
                 % Evaluation
                 offspring = Algo.Evaluation(offspring, Prob, t);
                 % Selection
-                [population{t}, replace] = Selection_Tournament(population{t}, offspring);
+                [population{t}, replace] = replacePairwise(population{t}, offspring);
                 replace = reshape(replace, 1, []);
 
                 % Update succ and fail memory
@@ -110,20 +110,20 @@ methods
                     A = randperm(length(population), 4);
                     A(A == i) = []; x1 = A(1); x2 = A(2); x3 = A(3);
                     offspring(i).Dec = population(x1).Dec + offspring(i).F * (population(x2).Dec - population(x3).Dec);
-                    offspring(i).Dec = DE_Crossover(offspring(i).Dec, population(i).Dec, offspring(i).CR);
+                    offspring(i).Dec = binomialCrossover(offspring(i).Dec, population(i).Dec, offspring(i).CR);
                 case 2 % DE/rand-to-best/2/bin
                     A = randperm(length(population), 5);
                     A(A == i) = []; x1 = A(1); x2 = A(2); x3 = A(3); x4 = A(4);
                     offspring(i).Dec = population(i).Dec + offspring(i).F * (population(best).Dec - population(i).Dec) + ...
                         offspring(i).F * (population(x1).Dec - population(x2).Dec) + ...
                         offspring(i).F * (population(x3).Dec - population(x4).Dec);
-                    offspring(i).Dec = DE_Crossover(offspring(i).Dec, population(i).Dec, offspring(i).CR);
+                    offspring(i).Dec = binomialCrossover(offspring(i).Dec, population(i).Dec, offspring(i).CR);
                 case 3 % DE/rand/2/bin
                     A = randperm(length(population), 6);
                     A(A == i) = []; x1 = A(1); x2 = A(2); x3 = A(3); x4 = A(4); x5 = A(5);
                     offspring(i).Dec = population(x1).Dec + offspring(i).F * (population(x2).Dec - population(x3).Dec) + ...
                         offspring(i).F * (population(x4).Dec - population(x5).Dec);
-                    offspring(i).Dec = DE_Crossover(offspring(i).Dec, population(i).Dec, offspring(i).CR);
+                    offspring(i).Dec = binomialCrossover(offspring(i).Dec, population(i).Dec, offspring(i).CR);
                 case 4 % DE/current-to-rand/1
                     A = randperm(length(population), 4);
                     A(A == i) = []; x1 = A(1); x2 = A(2); x3 = A(3);

@@ -43,7 +43,7 @@ methods
 
     function run(Algo, Prob)
         % Initialization
-        population = Initialization(Algo, Prob, Individual_DCK);
+        population = initializePopulations(Algo, Prob, Individual_DCK);
         Fitness = cell(1, Prob.T);
         loser = cell(1, Prob.T);
         winner = cell(1, Prob.T);
@@ -149,7 +149,7 @@ methods
                 % Region mapping
                 diverDec = (diverDec - uni_low{k}) ./ (uni_up{k} - uni_low{k}) ...
                     .* (uni_up{t} - uni_low{t}) + uni_low{t};
-                diverDec = GA_Mutation(diverDec, 20);
+                diverDec = polynomialMutation(diverDec, 20);
                 diverV = diverV ./ (uni_up{k} - uni_low{k}) .* (uni_up{t} - uni_low{t});
 
                 offspring(i).Dec = diverDec + ...
@@ -169,7 +169,7 @@ methods
             end
 
             % Crossover
-            temp = DE_Crossover([offspring(i).Dec; offspring(i).V], ...
+            temp = binomialCrossover([offspring(i).Dec; offspring(i).V], ...
                 [population{t}(winner{t}(i)).Dec; population{t}(winner{t}(i)).V], offspring(i).CR);
             offspring(i).Dec = temp(1, :);
             offspring(i).V = temp(2, :);
@@ -179,7 +179,7 @@ methods
                 offspring(i).Dec = BoundaryRandomParent(offspring(i).Dec, ...
                     population{t}(winner{t}(i)).Dec);
             elseif Algo.BoundType == 2
-                offspring(i).Dec = BoundaryClip(offspring(i).Dec);
+                offspring(i).Dec = clipNormalizedDecisions(offspring(i).Dec);
             end
         end
     end

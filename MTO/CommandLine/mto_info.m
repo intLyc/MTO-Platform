@@ -1,8 +1,10 @@
 function [info, object] = mto_info(name, kind)
 %MTO_INFO Look up a catalog entry and its default parameters.
 %   [info, algo] = mto_info('MO-MFEA','Algorithms');
+%   info.ParameterSchema lists keys, aliases, accepted types and defaults.
 %   Only the requested class is instantiated. Constructing a problem calls
 %   setTasks, so use mto_list for discovery without loading problem data.
+session = mto_session(); %#ok<NASGU>
 if nargin < 2
     kinds = {'Algorithms','Problems','Metrics'};
 else
@@ -22,4 +24,13 @@ for i = 1:numel(kinds)
 end
 if isempty(info), error('MToP:UnknownEntry', 'Unknown catalog entry: %s.', name); end
 [info, object] = mto_catalog_entry(info.Name, info.Kind, info);
+if ~isempty(object)
+    pairs = [{info.Parameters.Name}; {info.Parameters.Value}];
+    [~,info.ParameterSchema] = ExperimentParameters(object,pairs(:).');
+end
+if isa(object,'Problem') && max(object.M)>1
+    info.Reference = ReferenceSummary(ResolveMTOReference(object));
+elseif strcmp(info.Kind,'Metrics')
+    info.ReferenceRequirement = ReferenceRequirement(info.Name);
+end
 end
