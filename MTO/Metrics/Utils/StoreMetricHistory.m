@@ -15,18 +15,18 @@ if nargin >= 8 && isstruct(data) && isscalar(data) && isfield(data,'Results')
     if nargin < 11, recorded = ReadRunMetadata(data); end
     for r = 1:reps
         h = recorded(p,algorithm,r);
+        n = size(data.Results(p,algorithm,r).CV,2);
         fe = [];
         if task > 0 && isfield(h,'TaskCheckpointFE') && isnumeric(h.TaskCheckpointFE) && ...
-                size(h.TaskCheckpointFE,1) == data.Problems(p).T
+                isequal(size(h.TaskCheckpointFE),[data.Problems(p).T,n]) && ...
+                IsCheckpointGrid(h.TaskCheckpointFE(task,:),n)
             fe = double(h.TaskCheckpointFE(task,:));
-        elseif isfield(h,'CheckpointFE') && isnumeric(h.CheckpointFE) && isvector(h.CheckpointFE)
+        elseif isfield(h,'CheckpointFE') && IsCheckpointGrid(h.CheckpointFE,n)
             fe = reshape(double(h.CheckpointFE),1,[]);
             % The standard task view uses *average* evaluations per task.
             if task > 0, fe = fe ./ data.Problems(p).T; end
         end
-        n = size(data.Results(p,algorithm,r).CV,2);
-        if isempty(fe) || ~isreal(fe) || any(~isfinite(fe) | fe < 0) || ...
-                any(diff(fe) < 0) || numel(fe) ~= n
+        if isempty(fe)
             % Estimate against this run's length before plotting any padding.
             if n < count && (nargin < 9 || isempty(baseX))
                 x(r,:) = min(1:count,n) ./ n .* budget;

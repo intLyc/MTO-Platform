@@ -40,10 +40,13 @@ readFields(data,meta,shape,ids,ids);
 if nargout > 3
     % Some files retain the sampling grid without a separate stopping FE.
     sampled = false(shape);
-    for name = {'CheckpointFE','TaskCheckpointFE'}
-        if isfield(history,name{1})
-            sampled = sampled | arrayfun(@(h,r) hasGrid(h.(name{1}),size(r.CV,2)),history,data.Results);
-        end
+    for record = 1:numel(history)
+        tasks = size(data.Results(record).CV,1);
+        count = size(data.Results(record).CV,2);
+        sampled(record) = (isfield(history,'CheckpointFE') && ...
+            IsCheckpointGrid(history(record).CheckpointFE,count)) || ...
+            (isfield(history,'TaskCheckpointFE') && ...
+            IsCheckpointGrid(history(record).TaskCheckpointFE,count,tasks));
     end
 end
 
@@ -65,8 +68,9 @@ end
             values = reshape(fields.CheckpointFE,prod(dims),[]);
             for j = 1:numel(to)
                 k = to(j);
-                if isfield(history,'CheckpointFE') && ~isempty(history(k).CheckpointFE), continue; end
-                if size(values,2) == size(data.Results(k).CV,2)
+                n = size(data.Results(k).CV,2);
+                if isfield(history,'CheckpointFE') && IsCheckpointGrid(history(k).CheckpointFE,n), continue; end
+                if IsCheckpointGrid(values(from(j),:),n)
                     history(k).CheckpointFE = double(values(from(j),:));
                 end
             end
@@ -86,12 +90,6 @@ end
         valid = isnan(reshape(seeds(to),[],1)) & isCountArray(values) & values <= 2^32-1;
         seeds(to(valid)) = values(valid);
     end
-end
-
-function yes = hasGrid(x,count)
-yes = isnumeric(x) && isreal(x) && ~isempty(x) && ismatrix(x) && ...
-    (size(x,2) == count || (isvector(x) && numel(x) == count)) && ...
-    all(isfinite(x) & x >= 0,'all');
 end
 
 function yes = aligned(fields,key,dims,rank)

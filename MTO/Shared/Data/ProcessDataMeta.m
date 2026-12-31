@@ -87,11 +87,11 @@ for field = {'SchemaVersion','PlatformVersion','MATLABVersion','CreatedAt','RunM
     if isfield(original,key), meta.(key) = original.(key); end
 end
 if isfield(original,'Seeds')
-    restored = select(original,'Seeds',source.Shape(3),axes{3});
+    restored = selectRecords(original,source.Shape,axes);
     meta.Seeds = restored.Seeds;
 end
 if isfield(original,'Random')
-    meta.Random = select(original.Random,'Seeds',source.Shape(3),axes{3});
+    meta.Random = selectRecords(original.Random,source.Shape,axes);
 end
 if isfield(original,'Experiment')
     block = select(original.Experiment,'Problems',source.Shape(1),axes{1});
@@ -130,12 +130,11 @@ for field = {'History', 'UnalignedDec', 'PartialDec'}
         meta.(key) = meta.(key)(slice{:});
     end
 end
-if dimension == 3
-    meta = select(meta, 'Seeds', source.Reps, index);
-    if isfield(meta, 'Random')
-        meta.Random = select(meta.Random, 'Seeds', source.Reps, index);
-    end
-elseif isfield(meta, 'Experiment')
+% Older runners stored a P-by-A-by-R seed grid even under Meta.Random.
+shape = resultShape(source);
+meta = selectRecords(meta,shape,slice);
+if isfield(meta,'Random'), meta.Random = selectRecords(meta.Random,shape,slice); end
+if dimension ~= 3 && isfield(meta, 'Experiment')
     fields = {'Problems', 'Algorithms'};
     key = fields{dimension};
     meta.Experiment = select(meta.Experiment, key, numel(source.(key)), index);
@@ -196,7 +195,7 @@ different = false(1,2);
 descriptors = {'Problems','Algorithms'};
 for k = setdiff(1:2,dimension)
     key = descriptors{k};
-    different(k) = any(cellfun(@(d)~isequaln(d.(key)(:),inputs{1}.(key)(:)),inputs(2:end)));
+    different(k) = any(cellfun(@(d)~isequaln(d.(key)(:),data.(key)(:)),inputs));
 end
 hasMeta = hasMeta || any(different);
 [data, fields] = mergeRecordFields(data, fields, inputs, dimension);
@@ -323,15 +322,15 @@ if any(present)
 end
 keys = {'Problems','Algorithms','Seeds'};
 axis = keys{dimension};
-if dimension == 3
-    meta = concatenateAxis(meta, metas, axis, inputs, dimension);
-end
+meta = mergeSeeds(meta,metas,inputs,dimension);
 for block = {'Random','Experiment'}
     key = block{1};
     if ~all(cellfun(@(m) isfield(m,key) && isstruct(m.(key)) && isscalar(m.(key)), metas)), continue; end
     values = cellfun(@(m) m.(key), metas, 'UniformOutput', false);
     meta.(key) = commonFields(values);
-    if strcmp(key,'Random') == (dimension == 3)
+    if strcmp(key,'Random')
+        meta.Random = mergeSeeds(meta.Random,values,inputs,dimension);
+    elseif dimension ~= 3
         meta.(key) = concatenateAxis(meta.(key), values, axis, inputs, dimension);
     end
 end
@@ -405,6 +404,23 @@ if isstruct(first) && ~all(cellfun(@(x) isequal(sort(fieldnames(first)),sort(fie
 merged.(name) = [values{:}];
 end
 
+function merged = mergeSeeds(merged,parts,inputs,dimension)
+% Preserve the usual vector format. Record grids follow all three axes.
+if ~all(cellfun(@(p)isfield(p,'Seeds') && isnumeric(p.Seeds),parts)), return; end
+values = cellfun(@(p)p.Seeds,parts,'UniformOutput',false);
+if all(cellfun(@(v,d)isvector(v) && numel(v)==d.Reps,values,inputs))
+    if dimension == 3
+        merged = concatenateAxis(merged,parts,'Seeds',inputs,dimension);
+    end
+    return;
+end
+if isfield(merged,'Seeds'), merged = rmfield(merged,'Seeds'); end
+if all(cellfun(@(v,d)isequal(size(v),size(d.Results)) && ...
+        strcmp(class(v),class(values{1})),values,inputs))
+    merged.Seeds = cat(dimension,values{:});
+end
+end
+
 function shape = resultShape(data)
 shape = [numel(data.Problems), numel(data.Algorithms), double(data.Reps)];
 end
@@ -423,6 +439,7 @@ end
 end
 
 function fields = selectRecords(fields, shape, slice)
+if ~isstruct(fields) || ~isscalar(fields), return; end
 keys = recordFields(fields, shape);
 for i = 1:numel(keys)
     key = keys{i};

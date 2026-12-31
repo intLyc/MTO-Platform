@@ -25,7 +25,8 @@ for j = 1:length(algo_list)
     % Keep repetitions and checkpoints distinct, including singleton dimensions.
     history = result.ConvergeData.Y(row, algo_list(j), :, :);
     Y_data = reshape(history, size(history, 3), size(history, 4));
-    y_mean = mean(Y_data, 1);
+    % Use the same successful repetitions as the Experiment mean table.
+    y_mean = mean(Y_data, 1, 'omitnan');
     x = reshape(mean(result.ConvergeData.X(row, algo_list(j), :, :), 3), 1, []);
     if isempty(x) || isempty(y_mean), continue; end
 
@@ -52,14 +53,14 @@ for j = 1:length(algo_list)
 
     % A confidence interval requires at least two independent runs.
     if plot_with_ranges && size(Y_data, 1) > 1
-        mu = mean(Y_data, 1);
-        sigma = std(Y_data, 0, 1);
-        n = size(Y_data, 1);
+        sigma = std(Y_data, 0, 1, 'omitnan');
+        n = sum(~isnan(Y_data),1);
 
         % Approximate pointwise 95% confidence interval for the arithmetic mean.
-        ci95 = 1.96 * sigma / sqrt(n);
-        y_lower = mu - ci95;
-        y_upper = mu + ci95;
+        ci95 = 1.96 * sigma ./ sqrt(n);
+        ci95(n < 2) = NaN;
+        y_lower = y_mean - ci95;
+        y_upper = y_mean + ci95;
         if log_axis
             % A band crossing zero cannot be represented on a logarithmic axis.
             invalid = y_lower <= 0 | y_upper <= 0;
@@ -67,18 +68,19 @@ for j = 1:length(algo_list)
             y_upper(invalid) = NaN;
         end
 
-        y_lower = y_lower(:);
-        y_upper = y_upper(:);
-        x = x(:);
-
+        % Separate polygons keep unsupported gaps out of the confidence band.
+        valid = isfinite(x) & isfinite(y_lower) & isfinite(y_upper);
+        edges = diff([false,valid,false]);
+        first = find(edges == 1);
+        last = find(edges == -1) - 1;
         hold(ax, 'on');
-        fill_color = p.Color;
-        fill_alpha = style.RangeAlpha;
-        h = fill(ax, [x; flipud(x)], [y_lower; flipud(y_upper)], fill_color, ...
-            'FaceAlpha', fill_alpha, 'EdgeColor', 'none', 'DisplayName', '');
-
-        uistack(h, 'bottom');
-        h.Annotation.LegendInformation.IconDisplayStyle = 'off';
+        for k = find(last > first)
+            ids = first(k):last(k);
+            h = fill(ax, [x(ids),fliplr(x(ids))], [y_lower(ids),fliplr(y_upper(ids))], ...
+                p.Color,'FaceAlpha',style.RangeAlpha,'EdgeColor','none','DisplayName','');
+            uistack(h, 'bottom');
+            h.Annotation.LegendInformation.IconDisplayStyle = 'off';
+        end
     end
 
     xlim_max = max(xlim_max, x(end));

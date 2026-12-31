@@ -107,6 +107,8 @@ Pass `P` itself as the override for the same single problem. Set `P.setReference
 
 Open the MAT file in **Experiment** and choose **HV-RefPoint** directly when the saved points are valid. The GUI and command line use the same resolver. A missing `Fnc` or an unavailable problem implementation does not prevent reuse of a recorded point. **Load reference...** supplies a different analysis protocol or missing evidence. **Clear reference** returns to the file's settings.
 
+When combining algorithms or repetitions, a matched task can supply a missing reference point or certify an identical saved front whose provider was omitted. MToP keeps the source descriptors for later splits. Conflicting explicit settings stay in separate groups, with the documented exception for the two sensor defaults.
+
 ```matlab
 D = mto_load('experiment.mat');
 [refs, info] = mto_reference(D);

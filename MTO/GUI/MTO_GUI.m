@@ -900,6 +900,7 @@ classdef MTO_GUI < matlab.apps.AppBase
             previous = numel(app.DDataTree.Children);
             labels = {'Problems', 'Algorithms', 'Reps'};
             message = 'Originals unchanged.';
+            dropped = {};
             if strcmp(operation, 'merge')
                 try
                     inputs = arrayfun(@(node) node.NodeData, nodes, 'UniformOutput', false);
@@ -931,7 +932,12 @@ classdef MTO_GUI < matlab.apps.AppBase
                 for i = 1:numel(nodes)
                     try
                         if strcmp(operation,'reduce') && nodes(i).UserData.Limits(2) <= argument, continue; end
-                        output = ProcessMTOData(nodes(i).NodeData, operation, argument);
+                        if strcmp(operation,'precision')
+                            [output,info] = mto_process(operation,nodes(i).NodeData,argument);
+                            dropped = union(dropped,info.DroppedMetrics,'stable');
+                        else
+                            output = ProcessMTOData(nodes(i).NodeData, operation, argument);
+                        end
                         name = nodes(i).UserData.Name;
                         if strcmp(operation, 'split')
                             if isscalar(output), continue; end
@@ -951,6 +957,11 @@ classdef MTO_GUI < matlab.apps.AppBase
                         app.showError(ME, ['Data processing failed: ', nodes(i).Text]);
                     end
                 end
+            end
+            if isscalar(dropped)
+                message = ['Dropped scores: ' dropped{1}];
+            elseif ~isempty(dropped)
+                message = sprintf('%d metrics lost scores.',numel(dropped));
             end
             app.DselectNew(previous,message);
         end
@@ -1745,7 +1756,18 @@ classdef MTO_GUI < matlab.apps.AppBase
                         uialert(app.MToPUIFigure, 'Select a per-run metric first.', 'Export', 'Icon','warning');
                         return;
                     end
-                    Decs = BestExperimentDecisions(app.EData, app.EResultTableData, app.EMetricMin);
+                    [Decs,missing] = BestExperimentDecisions(app.EData, app.EResultTableData, app.EMetricMin);
+                    if ~isempty(missing)
+                        rows = app.EUITable.RowName(missing(1:min(6,end)));
+                        names = strjoin(rows, ', ');
+                        if numel(missing) > 6
+                            names = sprintf('%s and %d more',names,numel(missing)-6);
+                        end
+                        msg = sprintf('No finite scores for %s. These entries will be left empty.',names);
+                        choice = uiconfirm(app.MToPUIFigure,msg,'Export', ...
+                            'Options',{'Continue','Cancel'},'DefaultOption',1,'CancelOption',2,'Icon','warning');
+                        if ~strcmp(choice,'Continue'), return; end
+                    end
                     [file, folder] = SelectMTOFile(app.MToPUIFigure, 'save', {'*.mat'}, 'Export');
                     if isequal(file,0), return; end
                     WriteMTOMatFile(struct('Decs', {Decs}), fullfile(folder,file), true);

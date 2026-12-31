@@ -16,6 +16,9 @@ names = available{1};
 for i = 2:numel(inputs)
     names = intersect(names, available{i}, 'stable');
 end
+% Precision can invalidate only part of a complete table. Process it with
+% the same measurement blocks as a partially scored archive.
+if strcmp(operation,'precision'), names = {}; end
 partialPlots = false(size(names));
 refreshed = false(size(names));
 for i = 1:numel(names)
@@ -32,18 +35,12 @@ for i = 1:numel(names)
         if ~all(cellfun(@isRecordedMeasurement, entries)), continue; end
         results = cellfun(@(entry) entry.Result, entries, 'UniformOutput', false);
         for j = 1:numel(inputs), checkLayout(results{j}, inputs{j}); end
-        % Rounding raw objectives/violations can change feasibility and nonlinear metrics.
-        % Repetition summaries (for example FR) also need fresh aggregation.
+        % Repetition summaries (for example FR) need fresh aggregation.
         summary = strcmp(names{i}, 'FR') || any(cellfun(@(result, data) ...
             size(result.TableData, 3) ~= data.Reps, results, inputs));
-        recalculate = strcmp(operation, 'precision') || ...
-            (any(strcmp(operation, {'split', 'merge'})) && argument == 3 && summary);
+        recalculate = any(strcmp(operation, {'split', 'merge'})) && argument == 3 && summary;
         if recalculate
-            % A retired cache may have the same name as an unrelated function.
-            if ~isvarname(names{i}), continue; end
-            location = which(names{i});
-            root = fullfile(fileparts(fileparts(fileparts(mfilename('fullpath')))), 'Metrics');
-            if ~startsWith(location, [root filesep]), continue; end
+            if ~canRefresh(names{i}), continue; end
             stamp = MetricProvenance(output,names{i},false);
             result = feval(names{i}, output);
             checkLayout(result, output);
@@ -70,10 +67,14 @@ for i = 1:numel(names)
         % An incompatible cache cannot represent the entire output.
     end
 end
-if ~strcmp(operation,'precision')
-    output = carryPartialMetrics(inputs,available,output,operation,argument,index, ...
-        names(partialPlots),names(refreshed));
+output = carryPartialMetrics(inputs,available,output,operation,argument,index, ...
+    names(partialPlots),names(refreshed));
 end
+
+function valid = canRefresh(name)
+% A retired cache may have the same name as an unrelated function.
+root = fullfile(fileparts(fileparts(fileparts(mfilename('fullpath')))), 'Metrics');
+valid = isvarname(name) && startsWith(which(name),[root filesep]);
 end
 
 function names = metricNames(data)
@@ -235,13 +236,14 @@ function output = carryPartialMetrics(inputs,available,output,operation,axis,ind
 complete = metricNames(output);
 whole = {1:numel(output.Problems),1:numel(output.Algorithms),1:output.Reps};
 [pending,partial] = cellfun(@readPartialMetrics,inputs,'UniformOutput',false);
-if strcmp(operation,'merge')
+partition = ismember(operation,{'merge','precision'});
+if partition
     shared = setdiff(complete,[partialPlots,partial{:}]);
 end
 offset = 0;
 for j = 1:numel(inputs)
     data = inputs{j};
-    if strcmp(operation,'merge')
+    if partition
         % An earlier mixed merge already carries its full partition.
         % Never append an overlapping copy of its shared table.
         missing = setdiff(available{j},[shared,partial{j},refreshed],'stable');
@@ -258,6 +260,11 @@ for j = 1:numel(inputs)
         blocks = [pending{j},extra(~cellfun(@isempty,extra))];
     else
         blocks = pending{j};
+    end
+    if strcmp(operation,'precision')
+        pieces = cellfun(@(b) precisionBlocks(b,data,output,index),blocks,'UniformOutput',false);
+        pending{j} = [pieces{:}];
+        continue;
     end
     for k = 1:numel(blocks)
         b = blocks{k};
@@ -307,7 +314,7 @@ end
 % Joining across plot formats is safe for display but cannot replace the
 % source blocks. A split can expose a new shared table, curve or front.
 views = pending;
-if strcmp(operation,'split') && numel(pending) > 1
+if ismember(operation,{'split','precision'}) && numel(pending) > 1
     views = joinBlocks(pending,output,true);
 end
 for k = 1:numel(views)
@@ -346,6 +353,64 @@ active = metricNames(output);
 promoted = cellfun(@(b) isequal(b.Index,whole) && ismember(b.Entry.Name,active),pending);
 pending = pending(~promoted);
 if ~isempty(pending), output.Meta.PartialMetrics = pending; end
+end
+
+function blocks = precisionBlocks(block,source,rounded,changed)
+% Keep measured values on unchanged records, including retired metrics.
+% Split only along axes where the mask changes. Each child is rectangular.
+ids = block.Index;
+name = block.Entry.Name;
+mask = changed(ids{:});
+if ~any(mask(:)) || strcmp(name,'Run_Time')
+    blocks = {block};
+    return;
+end
+if strcmp(name,'FR') || size(block.Entry.Result.TableData,3) ~= numel(ids{3})
+    mask = any(mask,3); % A repetition summary belongs to the entire set.
+end
+blocks = {};
+if all(mask(:))
+    if ~canRefresh(name), return; end
+    try
+        part = rounded;
+        for axis = 1:3
+            if numel(ids{axis}) < size(part.Results,axis)
+                part = selectDataAxis(part,axis,ids{axis});
+            end
+        end
+        [~,part] = ResolveExperimentMetric(part,name,false);
+        block.Entry.Result = part.Metrics(1).Result;
+        checkLayout(block.Entry.Result,part);
+        if ~isRecordedMeasurement(block.Entry), return; end
+        block.Stamp = MetricProvenance(part,name);
+        blocks = {block};
+    catch
+        % An unavailable implementation or reference invalidates only this piece.
+    end
+    return;
+end
+for axis = 1:3
+    if size(mask,axis) == 1, continue; end
+    rows = reshape(permute(mask,[axis,setdiff(1:3,axis)]),size(mask,axis),[]);
+    cuts = find(any(rows(2:end,:) ~= rows(1:end-1,:),2)).';
+    if isempty(cuts), continue; end
+    edges = [0,cuts,size(rows,1)];
+    selected.Problems = source.Problems(ids{1});
+    for i = 1:numel(edges)-1
+        local = edges(i)+1:edges(i+1);
+        child = block;
+        child.Index{axis} = ids{axis}(local);
+        try
+            if axis == 1, child.Stamp = sliceStamp(source,block,local); end
+            child.Entry.Result = splitMetric(block.Entry.Result,selected,axis,local);
+            pieces = precisionBlocks(child,source,rounded,changed);
+            blocks = [blocks,pieces]; %#ok<AGROW>
+        catch
+            % A malformed optional plot must not prevent raw data processing.
+        end
+    end
+    return;
+end
 end
 
 function stamp = sliceStamp(data,block,indices)

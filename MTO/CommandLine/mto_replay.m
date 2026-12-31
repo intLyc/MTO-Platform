@@ -4,6 +4,8 @@ function [result, rerun] = mto_replay(input, options)
 %   [result,D] = mto_replay(D,'Applications',struct('Plant',@plantFactory));
 %   Never executes saved problem handles or overwrites a file. Replays use
 %   the current implementation. Check EnvironmentDifferences and Matched.
+%   ReferenceMatched checks archived fronts and HV points on the returned
+%   data. ReferenceRestored indicates a difference from the live defaults.
 arguments
     input
     options.Problems = []
@@ -53,6 +55,8 @@ for k = 1:numel(problems)
 end
 rerun = RunMTOExperiment(algorithms,problems,numel(seeds),e.Parallel, ...
     e.ResultsNum,e.SaveDec,seeds,true,false);
+[rerun,result.ReferenceMatched,result.ReferenceRestored] = restoreReferences( ...
+    rerun,data.Problems(idx{1}),source,local{1});
 ValidateMTOData(rerun);
 reference = data.Results(idx{:});
 if ~isfield(reference,'Dec') && e.SaveDec && isfield(data.Meta,'PartialDec')
@@ -84,7 +88,45 @@ if isfield(data.Meta,'History') && isequal(size(data.Meta.History),size(data.Res
         end
     end
 end
-result.Matched = all(errors <= options.Tolerance) && ~isequal(result.HistoryMatched,false);
+result.Matched = all(errors <= options.Tolerance) && ~isequal(result.HistoryMatched,false) ...
+    && ~isequal(result.ReferenceMatched,false);
+end
+
+function [rerun,matched,restored] = restoreReferences(rerun,archived,source,indices)
+% Restore analysis settings after optimization. Keep the newly constructed
+% evaluators and never call handles from the source archive.
+matched = [];
+restored = false;
+if ~any([rerun.Problems.M] > 1), return; end
+if isfield(source,'Problems'), archived = source.Problems(indices); end
+if ~any(isfield(archived,{'Optimum','ReferenceOverride'})), return; end
+snapshot.Problems = archived;
+snapshot.Meta.Experiment.Problems = source.Meta.Experiment.Problems(indices);
+expected = ResolveMTOReference(snapshot);
+live = ResolveMTOReference(rerun);
+for p = unique([expected.Problem])
+    tasks = expected([expected.Problem] == p);
+    if isfield(archived,'Optimum')
+        values = archived(p).Optimum;
+        if isnumeric(values) || (iscell(values) && all(cellfun(@isnumeric,values(:))))
+            rerun.Problems(p).Optimum = values;
+        end
+    end
+    base = rerun.Problems(p);
+    base.ReferenceOverride = [];
+    saved = readTaskReferences(base,snapshot.Meta.Experiment.Problems(p).Class);
+    extra = TaskReferenceOverrides(tasks,saved);
+    if ~isempty(extra) || isfield(rerun.Problems,'ReferenceOverride')
+        rerun.Problems(p).ReferenceOverride = extra;
+    end
+end
+matched = sameReferences(expected,ResolveMTOReference(rerun));
+restored = matched && ~sameReferences(expected,live);
+end
+
+function same = sameReferences(a,b)
+same = isequaln({a.FrontKind},{b.FrontKind}) && isequaln({a.Front},{b.Front}) && ...
+    isequaln({a.HVPoint},{b.HVPoint});
 end
 
 function checkParameters(objects,entries)

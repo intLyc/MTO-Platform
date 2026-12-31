@@ -4,20 +4,24 @@ function groups = PlanMTODataMerge(inputs, dimension)
 % columns in separate blocks so that no zero, NaN or duplicate run is needed.
 other = setdiff(1:3,dimension);
 first = axisMap(inputs,other(1));
-second = axisMap(inputs,other(2));
 groups = struct('Inputs',{},'Selection',{});
 for rows = memberships(first)
     present = find(first(rows{1}(1),:));
-    % Restrict the column partition to datasets that contain these rows.
-    for cols = memberships(second(:,present))
-        ids = present(second(cols{1}(1),present) > 0);
-        if isempty(ids), continue; end
+    % An unrelated problem or algorithm must not choose this group's seeds.
+    if other(2) == 3
+        second = repetitionMap(inputs(present),other(1),first(rows{1},present));
+    else
+        second = axisMap(inputs(present),other(2));
+    end
+    for cols = memberships(second)
+        local = find(second(cols{1}(1),:));
+        ids = present(local);
         slices = cell(numel(ids),3);
         for k = 1:numel(ids)
             j = ids(k);
             slices{k,dimension} = 1:size(inputs{j}.Results,dimension);
             slices{k,other(1)} = first(rows{1},j).';
-            slices{k,other(2)} = second(cols{1},j).';
+            slices{k,other(2)} = second(cols{1},local(k)).';
         end
         groups(end+1) = struct('Inputs',ids,'Selection',{slices}); %#ok<AGROW>
     end
@@ -35,29 +39,11 @@ end
 
 function map = axisMap(inputs,dimension)
 counts = cellfun(@(d)size(d.Results,dimension),inputs);
-if dimension == 3
-    % Match a permuted list or a complete subset of a longer run by seed.
-    % Keep positional matching for unknown, repeated or unrelated seeds.
-    map = zeros(max(counts),numel(inputs));
-    lists = cellfun(@seeds,inputs,'UniformOutput',false);
-    [~,longest] = max(cellfun(@numel,lists));
-    base = lists{longest};
-    matched = cellfun(@(v)~isempty(v) && all(ismember(v,base)),lists);
-    ordered = unique([lists{matched}],'stable');
-    for j = 1:numel(inputs)
-        positions = 1:counts(j);
-        if matched(j)
-            [~,positions] = ismember(lists{j},ordered);
-        end
-        map(positions,j) = 1:counts(j);
-    end
-    return;
-end
+if isscalar(inputs), map = (1:counts(1)).'; return; end
 fields = {'Problems','Algorithms'};
 key = fields{dimension};
 map = zeros(counts(1),numel(inputs));
 map(:,1) = 1:counts(1);
-if isscalar(inputs), return; end
 items = inputs{1}.(key);
 firstMeta = descriptors(inputs{1},key);
 compareRefs = dimension == 1 && any(cellfun(@(d)isfield(d.Problems,'ReferenceOverride'),inputs));
@@ -109,50 +95,39 @@ for field = fieldnames(left).'
 end
 end
 
-function values = seeds(data)
-shape = [numel(data.Problems),numel(data.Algorithms),data.Reps];
-values = recordedSeeds(data,shape);
-if isempty(values) && isfield(data,'Meta')
-    % A mix of legacy Seeds and new Random.Seeds has no common field.
-    % Only align by seed if every record has consistent evidence.
-    meta = data.Meta;
-    [valid,axes] = ReadMTODataSourceMap(meta,data);
-    if ~valid, return; end
-    raw = nan(size(meta.SourceIndex));
-    for id = unique(meta.SourceIndex(:)).'
-        leaf = meta.Sources{id};
-        source = leaf.Fields;
-        if isfield(leaf,'Meta'), source.Meta = leaf.Meta; end
-        list = recordedSeeds(source,leaf.Shape);
-        if isempty(list), return; end
-        selected = meta.SourceIndex == id;
-        idx = axes{3}(selected);
-        if any(idx < 1 | idx > numel(list) | idx ~= fix(idx)), return; end
-        raw(selected) = list(idx);
-    end
-    values = recordedSeeds(struct('Seeds',raw),shape);
-end
-if numel(unique(values)) ~= data.Reps, values = []; end
-end
-
-function values = recordedSeeds(data,shape)
-values = [];
-raw = [];
-if isfield(data,'Meta') && isstruct(data.Meta) && isscalar(data.Meta)
-    meta = data.Meta;
-    if isfield(meta,'Random') && isstruct(meta.Random) && isscalar(meta.Random) && isfield(meta.Random,'Seeds')
-        raw = meta.Random.Seeds;
-    elseif isfield(meta,'Seeds')
-        raw = meta.Seeds;
+function map = repetitionMap(inputs,axis,selected)
+% Start in recorded order. Only a complete, unique seed list shared by
+% every selected record of a repetition can establish a different order.
+counts = cellfun(@(d)double(d.Reps),inputs);
+map = zeros(max(counts),numel(inputs));
+lists = cell(size(inputs));
+idx = {':',':',':'};
+for j = 1:numel(inputs)
+    map(1:counts(j),j) = 1:counts(j);
+    if isscalar(inputs) || ~any(isfield(inputs{j},{'Meta','Seeds'})), continue; end
+    [~,~,raw] = ReadRunMetadata(inputs{j});
+    idx{axis} = selected(:,j);
+    matrix = reshape(raw(idx{:}),[],counts(j));
+    if all(matrix == matrix(1,:),'all') && numel(unique(matrix(1,:))) == counts(j)
+        lists{j} = matrix(1,:);
     end
 end
-if isempty(raw) && isfield(data,'Seeds'), raw = data.Seeds; end
-if ~isnumeric(raw) || ~isreal(raw) || isempty(raw) || ~all(isfinite(raw(:))), return; end
-if numel(raw) == shape(3)
-    values = double(raw(:).');
-elseif ndims(raw) <= 3 && isequal([size(raw,1),size(raw,2),size(raw,3)],double(shape(:).'))
-    matrix = reshape(raw,[],shape(3));
-    if all(matrix == matrix(1,:),'all'), values = double(matrix(1,:)); end
+% Keep unrelated lists in positional order. Align permutations and complete
+% subsets of each longer list in the first contributor's order.
+remaining = cellfun(@numel,lists);
+while nnz(remaining) > 1
+    [~,longest] = max(remaining);
+    base = lists{longest};
+    matched = find(remaining > 0 & cellfun(@(v)all(ismember(v,base)),lists));
+    if numel(matched) > 1
+        ordered = unique([lists{matched}],'stable');
+        for j = matched
+            [~,positions] = ismember(lists{j},ordered);
+            map(:,j) = 0;
+            map(positions,j) = 1:counts(j);
+        end
+    end
+    remaining(matched) = 0;
 end
 end
 
@@ -265,7 +240,14 @@ for i = 1:numel(items)
                 points = sensorMergePoints(entry);
                 if ~isempty(points), value = points; end
                 if isnumeric(value) && entry.T == 1, value = {value}; end
-                if iscell(value), value = value(:).'; end
+                if iscell(value) && numel(value) <= entry.T
+                    % Empty task slots in an older file supply no evidence.
+                    % Keep each observed value in the accumulated signature.
+                    for t = 1:numel(value)
+                        if ~isempty(value{t}), values.(sprintf('Optimum%d',t)) = value{t}; end
+                    end
+                    continue;
+                end
             end
             if isvector(value) && ~strcmp(name,'Optimum'), value = value(:).'; end
             if iscell(value) && ismember(name,{'Lb','Ub'})
@@ -273,13 +255,18 @@ for i = 1:numel(items)
             end
             values.(name) = value;
         end
-        if compareRefs && max(entry.M) > 1 && isempty(sensorMergePoints(entry))
+        if compareRefs && isfield(entry,'M') && max(entry.M) > 1 && isempty(sensorMergePoints(entry))
             % Two applications can share an Optimum but use different
             % fixed points or different declarations for a singleton.
             if ~isempty(refs)
                 rows = refs([refs.Problem] == i);
-                values.Reference = struct('Front',{rows.Front}, ...
-                    'FrontKind',{rows.FrontKind},'HVPoint',{rows.HVPoint});
+                for r = rows
+                    if isempty(r.HVPoint) && (isempty(r.Source) || strcmp(r.Source,'Unverified Optimum'))
+                        continue;
+                    end
+                    values.(sprintf('Reference%d',r.Task)) = struct('Front',r.Front, ...
+                        'FrontKind',r.FrontKind,'HVPoint',r.HVPoint);
+                end
             elseif isfield(entry,'ReferenceOverride')
                 values.Reference = entry.ReferenceOverride;
             else

@@ -113,7 +113,7 @@ switch operation
         end
         if any(changed(:))
             output = ProcessDataMeta(sources, output, 'precision', argument, [], changed);
-            output = ProcessDataMetrics(sources, output, 'precision', argument);
+            output = ProcessDataMetrics(sources, output, 'precision', argument, changed);
         else
             % Preserve absolute and partial observations without resampling.
             % Relative metrics are still invalidated by data processing.
@@ -138,20 +138,7 @@ end
 
 function data = selectData(input, dimension, index)
 % Slice all record-aligned fields in the same order, including cached metrics.
-data = clearMetrics(input);
-indices = {':',':',':'};
-indices{dimension} = index;
-data.Results = input.Results(indices{:});
-data.RunTimes = input.RunTimes(indices{:});
-switch dimension
-    case 1, data.Problems = input.Problems(index);
-    case 2, data.Algorithms = input.Algorithms(index);
-    case 3, data.Reps = numel(index);
-end
-data = ProcessDataMeta({input},data,'split',dimension,index);
-if hasMixedSensorHV(input)
-    data = setSensorHistory(data,input.Meta.LegacySensorHV(indices{:}));
-end
+data = selectDataAxis(input,dimension,index);
 data = restoreDecisions(data);
 data = ProcessDataMetrics({input},data,'split',dimension,index);
 end
@@ -265,6 +252,7 @@ switch dimension
             data.Reps = data.Reps + inputs{i}.Reps;
         end
 end
+if dimension ~= 1, data = completeReferences(data,inputs); end
 data = ProcessDataMeta(inputs, data, 'merge', dimension, count);
 if any(cellfun(@hasMixedSensorHV,inputs)) || (dimension ~= 1 && ~isempty(sensorIndices(data)))
     [masks,current] = cellfun(@sensorHistory,inputs,'UniformOutput',false);
@@ -279,6 +267,56 @@ data = keepDecisionLayout(data, cat(dimension, unaligned{:}));
 if preserveHistory, count = Inf; end
 data = ProcessDataMetrics(inputs, data, 'merge', dimension, count);
 ValidateMTOData(data);
+end
+
+function data = completeReferences(data,inputs)
+% Only matched problems reach here. Keep the first descriptor and fill
+% missing task references without borrowing another file's function handles.
+if ~isfield(data.Problems,'M') || ~any([data.Problems.M] > 1), return; end
+try
+    base = ResolveMTOReference(struct('Problems',data.Problems));
+catch
+    return; % Preserve unreadable optional descriptors as supplied.
+end
+missing = arrayfun(@(r) isempty(r.HVPoint) && (isempty(r.Source) || ...
+    strcmp(r.Source,'Unverified Optimum')),base);
+if ~any(missing), return; end
+tasks = base;
+for j = 1:numel(inputs)
+    try
+        refs = ResolveMTOReference(inputs{j});
+    catch
+        continue;
+    end
+    if numel(refs) ~= numel(tasks), continue; end
+    for k = find(missing)
+        r = refs(k);
+        if isempty(r.HVPoint) && ~strcmp(r.FrontKind,'known'), continue; end
+        if ~isempty(base(k).Source) && ~isequaln(base(k).Front,r.Front), continue; end
+        tasks(k) = r;
+        missing(k) = false;
+        if ~isempty(base(k).Source), continue; end
+        p = r.Problem;
+        if ~isfield(data.Problems,'Optimum') || isempty(data.Problems(p).Optimum)
+            data.Problems(p).Optimum = cell(1,data.Problems(p).T);
+        end
+        if strcmp(r.FrontKind,'known') && size(r.Front,1) > 1
+            data.Problems(p).Optimum{r.Task} = r.Front;
+        else
+            data.Problems(p).Optimum{r.Task} = r.HVPoint;
+        end
+    end
+    if ~any(missing), break; end
+end
+for p = unique([tasks(~missing).Problem])
+    rows = [tasks.Problem] == p;
+    if isequaln(tasks(rows),base(rows)), continue; end
+    % A bare matrix needs explicit evidence before it can support IGD.
+    original = data.Problems(p);
+    if isfield(original,'ReferenceOverride'), original.ReferenceOverride = []; end
+    extra = TaskReferenceOverrides(tasks(rows),readTaskReferences(original,''));
+    if ~isempty(extra), data.Problems(p).ReferenceOverride = extra; end
+end
 end
 
 function indices = sensorIndices(data)
@@ -322,26 +360,6 @@ for p = 1:numel(data.Problems)
     current(p) = ~isempty(points) && ~legacy;
     if legacy, mask(p,:,:) = true; end
 end
-end
-
-function data = setSensorHistory(data,mask)
-% Mixed rows use the current point for all competitors. Retain one bit per
-% record only while necessary to restore the original point on a split.
-if isfield(data,'Meta') && isstruct(data.Meta) && isfield(data.Meta,'LegacySensorHV')
-    data.Meta = rmfield(data.Meta,'LegacySensorHV');
-end
-for p = find(any(reshape(mask,size(mask,1),[]),2)).'
-    points = sensorMergePoints(data.Problems(p));
-    if isempty(points)
-        mask(p,:,:) = false;
-    elseif all(mask(p,:,:),'all')
-        data.Problems(p).Optimum = repmat({[80 40]},size(points));
-        mask(p,:,:) = false;
-    else
-        data.Problems(p).Optimum = points;
-    end
-end
-if any(mask(:)), data.Meta.LegacySensorHV = mask; end
 end
 
 function combined = concatenateStructs(parts, dimension)

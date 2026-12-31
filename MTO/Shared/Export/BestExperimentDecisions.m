@@ -1,5 +1,6 @@
-function decisions = BestExperimentDecisions(data, scores, minimize)
+function [decisions,missing] = BestExperimentDecisions(data, scores, minimize)
 %BESTEXPERIMENTDECISIONS Export each row's best recorded algorithm and run.
+% Rows without a finite score keep empty cells at their original positions.
 if ~isfield(data.Results,'Dec') || any(cellfun(@isempty,{data.Results.Dec}))
     error('MToP:MissingDecisions', ...
         'Some runs have no saved decisions. Split the data to export recorded runs.');
@@ -13,10 +14,16 @@ end
 
 % Keep MATLAB's first-match order across algorithms, then repetitions.
 values = reshape(scores,rows,[]);
+valid = any(isfinite(values),2);
+missing = find(~valid);
+if ~any(valid)
+    error('MToP:NoValidScores','No task has a finite score. No decisions can be exported.');
+end
+values(~isfinite(values)) = NaN;
 if minimize
-    [~,best] = min(values,[],2);
+    [~,best] = min(values,[],2,'omitnan');
 else
-    [~,best] = max(values,[],2);
+    [~,best] = max(values,[],2,'omitnan');
 end
 [algorithms,reps] = ind2sub([size(scores,2),size(scores,3)],best);
 history = ReadRunMetadata(data);
@@ -28,6 +35,7 @@ for p = 1:numel(data.Problems)
     for t = 1:problem.T
         row = offset + t;
         if perProblem, row = p; end
+        if ~valid(row), continue; end
         a = algorithms(row);
         r = reps(row);
         dec = data.Results(p,a,r).Dec;

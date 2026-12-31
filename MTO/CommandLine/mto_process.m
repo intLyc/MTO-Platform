@@ -18,6 +18,8 @@ function [output, info] = mto_process(operation, input, argument, options)
 %   The optional second output reports any discarded data or metric caches.
 %   PartialMetrics lists absolute metrics measured on only part of a group.
 %   Split restores them when a selected dataset has full coverage.
+%   After Precision, DroppedMetrics also lists metrics that lost only some
+%   recorded scores. The remaining blocks are still available on Split.
 %   PartialDec indicates a mixture of recorded and unavailable decisions.
 %   UnalignedDec flags legacy decision histories with independent lengths.
 %   DroppedDec means the merged Results omits Dec. Meta.PartialDec retains
@@ -89,6 +91,25 @@ for i = 1:numel(parts)
 end
 info.DroppedMetrics = reshape(setdiff(cached,retained,'stable'),1,[]);
 info.PartialMetrics = reshape(info.PartialMetrics,1,[]);
+if strcmp(operation,'precision')
+    % Before and after precision the axes are identical. Compare coverage
+    % too, since a retired score may survive on only the unchanged runs.
+    [before,old] = readPartialMetrics(input{1});
+    [after,new] = readPartialMetrics(output);
+    for name = reshape(union(old,new,'stable'),1,[])
+        if coverage(input{1},before,old,name{1}) > coverage(output,after,new,name{1})
+            info.DroppedMetrics = union(info.DroppedMetrics,name,'stable');
+        end
+    end
+end
+end
+
+function count = coverage(data,blocks,names,key)
+if any(strcmp(metricNames(data),key))
+    count = numel(data.Results);
+else
+    count = sum(cellfun(@(b)prod(cellfun(@numel,b.Index)),blocks(strcmp(names,key))));
+end
 end
 
 function items = datasets(input)
