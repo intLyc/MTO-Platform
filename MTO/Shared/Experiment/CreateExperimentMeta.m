@@ -1,5 +1,5 @@
 function meta = CreateExperimentMeta(data, problems, algorithms, mode, seeds, parallel, count, saveDec)
-%CREATEEXPERIMENTMETA Capture opt-in provenance before the first run.
+%CREATEEXPERIMENTMETA Capture experiment settings before the first run.
 state = rng;
 cleanup = onCleanup(@() rng(state));
 meta.SchemaVersion = 2;

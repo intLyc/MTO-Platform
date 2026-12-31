@@ -120,7 +120,7 @@ In order to enhance reproducibility and avoid unnecessary repeated experiments, 
 
 **Reproducible experiments and data compatibility**
 
-- New runs can record parameters, seeds, evaluation counts at each checkpoint and code versions. [Inspect and replay](./Doc/Reproducibility.md) selected runs to compare objectives, constraint violations and saved decisions.
+- GUI and command-line experiments now record parameters, known seeds, checkpoint evaluation counts and code versions in `MTOData.Meta` by default. Right-click a dataset in the GUI to **View Metadata**, or [inspect and replay](./Doc/Reproducibility.md) selected runs from MATLAB.
 - [Merge and split](./Doc/Command-Line.md#combine-runs-across-versions) historical and new `MTOData` by problem, algorithm or repetition. MToP aligns matching configurations, keeps unmatched runs in separate groups and preserves decisions, absolute scores such as `HV_RefPoint` and available plots through repeated splits and merges.
 - Seeded serial and parallel runs now use Threefry. The same seed can yield different results across releases. See [changes affecting earlier results](./Doc/Reproducibility.md#changes-affecting-earlier-results).
 

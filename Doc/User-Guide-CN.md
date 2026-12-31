@@ -37,6 +37,8 @@ mto({MFEA, MFDE},{CMT1, CMT2}, 5, true, 100, false, 'MTOData.mat', 2333)
 mto({MFEA, MFDE},{CMT1, CMT2}, 'Reps', 5, 'Parallel', true)
 ```
 
+以上调用默认记录 `MTOData.Meta`。如需在单次实验中关闭，请使用名称值参数并传入 `'SaveMeta',false`。
+
 ### 添加算法
 
 1. 继承 `Algorithms` 文件夹下的 **Algorithm.m** 类
@@ -160,6 +162,7 @@ function setTasks(Prob)
 6. **读取 / 保存数据**
 
    * 点击 **Save Data** 保存实验数据。大文件会自动使用 MAT v7.3。请预留临时副本所需的磁盘空间，加载时仍需容纳完整数据的内存。
+   * 新实验默认在 `MTOData.Meta` 中记录[元数据](Reproducibility.md)。勾选 **Rand Seed** 后会记录每次重复实验的种子。在 MATLAB 中执行 `setpref('MToP','SaveMeta',false)` 可关闭 GUI 的元数据记录。设置跨会话保留，改为 `true` 可重新开启。
    * 点击 **Load Data** 读取保存的数据。
    * 打开、保存、导出和加载参考文件共用上次确认的目录。取消不会更新记录。首次使用或外置盘未连接时回到 `MTO`。MToP 在 MATLAB 的标准文件选择框打开时临时隐藏，选择或取消后自动恢复。
 
@@ -169,7 +172,7 @@ function setTasks(Prob)
 
 图中将 CMT 按算法拆为 MFEA 和 MFDE 两份，再选中这两份，点击 **Merge by** 下的 **Algorithm**。原始数据和中间结果都保留在树中。[旧版操作示意图](./ReadmeFigure/DataProcess.png)可供对照。
 
-1. **读取与选择**　点击 **Load Data** 加载一个或多个 MAT 文件。根节点显示问题数 P、算法数 A、重复次数 Reps 和检查点数 CP。展开可查看名称、决策变量和已保存的指标。点击任一明细行即选中整份数据，同一份只计一次。
+1. **读取与选择**　点击 **Load Data** 加载一个或多个 MAT 文件。根节点显示问题数 P、算法数 A、重复次数 Reps 和检查点数 CP。展开可查看名称、决策变量和已保存的指标。点击任一明细行即选中整份数据，同一份只计一次。右键点击数据集，选择 **View Metadata** 查看已记录的实验设置。没有元数据的旧文件仍可正常使用。
 2. **拆分与合并**　用 **Up / Down** 调整顺序，在 **Split by** 或 **Merge by** 下选择 Reps、Algorithm 或 Problem。处理后选中新结果，星号表示尚未保存。混合单目标与多目标时，先按问题拆开再查看 Pareto 指标。
 3. **精度与检查点**　**Adjust Precision** 对目标值和约束违反值舍入。输入 `-4` 表示保留四位小数，很小的违反值可能变为零。**Reduce** 只处理超过检查点上限的数据集。
 4. **保存与移除**　双击根节点可更改显示名。**Save Data** 单选时另存为文件，多选时选择一次目录，重名自动编号。**Remove** 只从树中移除数据，磁盘文件不变。
@@ -179,8 +182,6 @@ function setTasks(Prob)
 GUI 合并时沿用组内最短历史长度的采样规则，拆分无法恢复已舍弃的中间时点。建议保留原文件，或通过[命令行接口](./Command-Line.md#combine-runs-across-versions)设置 `'PreserveHistory',true` 保留各次实验的全部记录。部分数据未保存决策变量时，合并结果将已有的决策保存在 `Meta.PartialDec`，拆出全部含决策的分片时恢复 `Results.Dec`。独立采样的旧决策序列保留原值。
 
 合并、拆分和缩减历史时，`HV_RefPoint`、目标值等绝对指标随对应记录保留。部分文件未计算某个指标时，已有结果保存在 `Meta.PartialMetrics`，拆出覆盖完整的分片后可直接使用。即使各文件都有分数表，只有部分来源保存的曲线和前沿也会随相应分片保留。旧自定义表缺少 `IsRelative` 标记时也会保留，请按原始公式确认它是否适合跨组比较。相对 HV、排名和跨算法标准化分数需要依据新的比较范围重算。按重复次数拆合时，平台会重新汇总可行率 `FR`。
-
-新实验默认沿用原字段。在 MATLAB 中执行 `setpref('MToP','SaveMeta',true)` 可让 GUI 额外记录版本、实验设置和已指定的随机种子。该设置跨会话保留，改为 `false` 即可关闭。命令行可单次传入 `'SaveMeta',true`。具体用法见[跨版本数据处理](./Command-Line.md#combine-runs-across-versions)。
 
 ---
 

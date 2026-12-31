@@ -488,7 +488,7 @@ classdef MTO_GUI < matlab.apps.AppBase
             data.RunTimes = [];
         end
 
-        function [results, runTimes] = ErunRepetitions(app, prob, algo, seeds)
+        function [results, runTimes] = ErunRepetitions(app, prob, algo, seeds, recordHistory)
             % Run one algorithm/problem pair and retain repetition order in the results.
             algorithm = app.EAlgorithmsTree.Children(algo).NodeData;
             problem = app.EProblemsTree.Children(prob).NodeData;
@@ -498,7 +498,6 @@ classdef MTO_GUI < matlab.apps.AppBase
             reps = numel(seeds);
             results = cell(1, reps);
             runTimes = zeros(1, reps);
-            recordHistory = ispref('MToP', 'SaveMeta') && isequal(getpref('MToP', 'SaveMeta'), true);
 
             if app.EParallelCheckBox.Value
                 futures = parallel.FevalFuture.empty;
@@ -847,6 +846,12 @@ classdef MTO_GUI < matlab.apps.AppBase
             end
         end
 
+        function DviewMetadata(app, node)
+            if isempty(node) || ~isvalid(node), return; end
+            uialert(app.MToPUIFigure, ExperimentMetadataSummary(node.NodeData), ...
+                ['Metadata - ' node.UserData.Name], 'Icon','info','Interpreter','none');
+        end
+
         function DselectAll(app)
             if isempty(app.DDataTree.Children), return; end
             app.DDataTree.SelectedNodes = app.DDataTree.Children;
@@ -1024,6 +1029,8 @@ classdef MTO_GUI < matlab.apps.AppBase
             app.EParetoButton.Enable = false;
             app.DDataTree.SelectionChangedFcn = @(~,~) app.Drefresh();
             app.DDataSelectAllMenu.MenuSelectedFcn = @(~,~) app.DselectAll();
+            uimenu(app.DDataContextMenu,'Text','View Metadata','Tag','ViewMetadata', ...
+                'MenuSelectedFcn',@(item,~) app.DviewMetadata(item.UserData));
             app.DDataLengthEditField.ValueChangedFcn = @(~,~) app.Drefresh();
             app.Drefresh();
         end
@@ -1390,7 +1397,7 @@ classdef MTO_GUI < matlab.apps.AppBase
                 end
 
                 meta = [];
-                if ispref('MToP', 'SaveMeta') && isequal(getpref('MToP', 'SaveMeta'), true)
+                if ~ispref('MToP', 'SaveMeta') || isequal(getpref('MToP', 'SaveMeta'), true)
                     recordedSeeds = [];
                     if app.ERngSeedCheckBox.Value, recordedSeeds = seeds; end
                     meta = CreateExperimentMeta(MTOData, {app.EProblemsTree.Children.NodeData}, ...
@@ -1402,7 +1409,7 @@ classdef MTO_GUI < matlab.apps.AppBase
                 for prob = 1:prob_num
                     for algo = 1:algo_num
                         app.EcheckPauseStopStatus();
-                        [results, runTimes] = app.ErunRepetitions(prob, algo, seeds);
+                        [results, runTimes] = app.ErunRepetitions(prob, algo, seeds, ~isempty(meta));
                         if isfield(results, 'History')
                             histories = reshape([results.History], 1, 1, []);
                             results = rmfield(results, 'History');
@@ -1857,6 +1864,20 @@ classdef MTO_GUI < matlab.apps.AppBase
         % Context menu opening function: DDataContextMenu
         function DDataContextMenuOpening(app, event)
             app.DDataSelectAllMenu.Enable = ~isempty(app.DDataTree.Children);
+            % Inspect the clicked dataset without disturbing a merge selection.
+            node = [];
+            if ~isempty(event) && isprop(event.InteractionInformation,'Node')
+                node = event.InteractionInformation.Node;
+            end
+            if isempty(node) && isscalar(app.DDataTree.SelectedNodes)
+                node = app.DDataTree.SelectedNodes;
+            end
+            if ~isempty(node) && isa(node.Parent,'matlab.ui.container.TreeNode')
+                node = node.Parent;
+            end
+            item = findobj(app.DDataContextMenu,'Tag','ViewMetadata');
+            item.UserData = node;
+            item.Enable = ~isempty(node);
         end
 
         % Button pushed function: DLoadDataButton
@@ -3387,7 +3408,7 @@ classdef MTO_GUI < matlab.apps.AppBase
             app.DDataTree.Multiselect = 'on';
             app.DDataTree.NodeTextChangedFcn = createCallbackFcn(app, @DDataTreeNodeTextChanged, true);
             app.DDataTree.Editable = 'on';
-            app.DDataTree.Tooltip = {'P = problems, A = algorithms, CP = checkpoints.'; 'Double-click a name to rename. * means unsaved.'};
+            app.DDataTree.Tooltip = {'P = problems, A = algorithms, CP = checkpoints.'; 'Right-click a row to view metadata.'; 'Double-click a name to rename. * means unsaved.'};
             app.DDataTree.Layout.Row = 1;
             app.DDataTree.Layout.Column = 1;
 

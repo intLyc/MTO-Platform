@@ -28,7 +28,7 @@ Use MATLAB R2022b or later and the [platform requirements](../README.md#requirem
 | `SaveName` | `Save_Name` | empty | Write a MAT file at the specified path. |
 | `GlobalSeed` | `Global_Seed` | `2333` | Set the first repetition's seed. |
 
-The [original runner](#existing-entry-points) keeps its positional order and defaults. `mto_validate` accepts both sets of fields. Returned `plan.Options` keys retain the existing spellings. `mto_solve` accepts `ResultsNum`, `SaveName` and `GlobalSeed` for a single run. [JSON actions](Agent.md#discover-check-and-execute) list their accepted fields separately.
+The [original runner](#existing-entry-points) keeps its positional order and now records metadata by default. `mto_validate` accepts both sets of fields. Returned `plan.Options` keys retain the existing spellings. `mto_solve` accepts `ResultsNum`, `SaveName` and `GlobalSeed` for a single run. [JSON actions](Agent.md#discover-check-and-execute) list their accepted fields separately.
 
 Built-in and custom algorithms default to `KeepAllHistory = false`. In this mode, `ResultsNum` also limits the checkpoints held during a run, including decisions when `SaveDec` is enabled. Stream solvers can retain all batches when final task budgets are unknown. The current population, solver state and completed runs still require memory.
 
@@ -90,9 +90,9 @@ D = MTO_CMD({MFEA(),MFDE()}, {CMT1()}, 'Reps', 3, 'Parallel', false, ...
     'ResultsNum', 50, 'SaveDec', false, 'SaveName', file, 'GlobalSeed', 2333);
 ```
 
-The runner uses Threefry with seed `GlobalSeed + rep - 1`. For paired tests keep repetitions aligned when merging datasets. To record the seeds and settings, add `'SaveMeta',true` to a name-value call. The optional `MTOData.Meta` includes the schema and platform versions, MATLAB release, UTC creation time, run mode, class names, display names, requested checkpoint count, parallel and decision settings, and `Random.Seeds`. Existing parameters remain in `MTOData.Algorithms.Para`. [Schema 2](Reproducibility.md) also records file checksums, parameter values and observed checkpoint FE when available. Positional calls and defaults keep the original fields.
+The runner uses Threefry with seed `GlobalSeed + rep - 1`. For paired tests keep repetitions aligned when merging datasets. Both calls above add [`MTOData.Meta`](Reproducibility.md) by default. Inspect `D.Meta.Random.Seeds` and `D.Meta.History(1,1,1)` for the seeds and the first run's evaluation counts. Existing parameters remain in `D.Algorithms(i).Para`. If a script requires the original field list, use the name-value form with `'SaveMeta',false` or `'Save_Meta',false`.
 
-For new GUI experiments, `setpref('MToP','SaveMeta',true)` enables the same fields. To disable them, use `setpref('MToP','SaveMeta',false)`. This setting persists across MATLAB sessions. If the GUI seed control is off, the seed list stays empty. Loading an archive never assigns it new seeds.
+The GUI has a separate [metadata preference](Reproducibility.md#record-new-experiments). Loading an archive never assigns it new seeds.
 
 ## Discover available classes
 

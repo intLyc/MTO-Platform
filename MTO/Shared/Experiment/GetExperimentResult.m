@@ -3,9 +3,19 @@ function [result, history] = GetExperimentResult(algorithm, problem)
 result = algorithm.getResult(problem);
 if nargout < 2, return; end
 history = struct('CheckpointIndices', [], 'CheckpointFE', [], ...
-    'TaskCheckpointFE', [], 'StopFE', algorithm.FE, 'FinalPopulationSize', []);
-% An override may use its own sampling scheme. Never infer its FE from length.
+    'TaskCheckpointFE', [], 'StopFE', [], 'FinalPopulationSize', []);
+% Legacy MTO_CMD solvers need not derive from Algorithm or expose FE.
+if isstruct(algorithm)
+    if isfield(algorithm,'FE'), history.StopFE = algorithm.FE; end
+    return;
+end
 mc = metaclass(algorithm);
+if ~isa(algorithm,'Algorithm')
+    counter = mc.PropertyList(strcmp({mc.PropertyList.Name},'FE'));
+    if ~isscalar(counter) || ~isequal(counter.GetAccess,'public'), return; end
+end
+history.StopFE = algorithm.FE;
+% An override may use its own sampling scheme. Never infer its FE from length.
 method = mc.MethodList(strcmp({mc.MethodList.Name}, 'getResult'));
 if ~isscalar(method) || isempty(result), return; end
 count = size(result, 2);

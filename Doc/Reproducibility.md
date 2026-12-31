@@ -4,9 +4,10 @@
 
 ## Record new experiments
 
-- `mto_run`, `mto_solve` and agent runs record metadata by default. For `mto_run`, use `'SaveMeta',false` to omit it.
-- Legacy positional calls retain their field layout. For legacy name-value calls use `'SaveMeta',true`. The GUI setting `setpref('MToP','SaveMeta',true)` persists across sessions. Disable it with `setpref('MToP','SaveMeta',false)`.
-- A specified seed uses Threefry and the same sequence for each problem and algorithm. Repetition r uses GlobalSeed + r − 1. The new interfaces default to 2333. Legacy calls retain their random default. GUI runs with the seed control off keep an empty seed list.
+- GUI experiments, command-line runs and agent runs record `MTOData.Meta` by default. This includes positional calls to `mto` and `MTO_CMD`. For `[X,F,info] = mto_solve(...)`, see `info.Meta`.
+- To omit the extra field in `mto_run`, `mto(...)` or `MTO_CMD(...)`, use the name-value form with `'SaveMeta',false` or `'Save_Meta',false`. Positional arguments keep their original order.
+- In the GUI, `setpref('MToP','SaveMeta',false)` disables recording for future experiments. This preference persists across sessions. Use `setpref('MToP','SaveMeta',true)` to re-enable it.
+- A specified seed uses Threefry and the same sequence for each problem and algorithm. Repetition r uses GlobalSeed + r − 1. The new interfaces default to 2333. Legacy calls retain their random default. GUI runs with **Rand Seed** unchecked keep an empty seed list.
 
 | Schema 2 metadata | Interpretation |
 | --- | --- |
@@ -24,6 +25,8 @@ Existing experimental settings still live in Problems and Algorithms. For select
 The [planar arm benchmark (PKACP)](../MTO/Problems/Real-world%20Applications/Planar%20Kinematic%20Arm%20Control%20Problem/PKACP.m) generates a task instance on first use and normally reuses its local `cvt_d*_nt*.mat` file. The optimization seed alone cannot recreate this instance. New runs with metadata store the two parameters of each task in `Meta.Experiment.Problems(i).TaskParameters`. Replay uses those values without reading or changing the local cache. Preserve the original cache for older runs that lack the parameters.
 
 ## Check and replay
+
+In the GUI's **Data Process Module**, right-click a dataset and choose **View Metadata**. In MATLAB, use `mto_inspect` for a summary or `D = mto_load('Experiment.mat')` to read the saved fields. For older files, check `isfield(D,'Meta')` before accessing `D.Meta`.
 
 ```matlab
 info = mto_inspect('Experiment.mat');

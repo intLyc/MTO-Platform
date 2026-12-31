@@ -16,8 +16,8 @@ function MTOData = mto(varargin)
 %   'ResultsNum' or 'Results_Num' sets the result count (default 50).
 %   'SaveDec' or 'Save_Dec' stores decision variables (default false).
 %   'SaveName' or 'Save_Name' sets the MAT file (default 'MTOData.mat').
-%   'SaveMeta' or 'Save_Meta' records settings and seeds (name-value only,
-%   default false).
+%   Both input forms record settings and seeds by default.
+%   Use 'SaveMeta',false or 'Save_Meta',false to omit metadata.
 %   'GlobalSeed' or 'Global_Seed' sets the random seed (default random).
 
 %------------------------------- Copyright --------------------------------

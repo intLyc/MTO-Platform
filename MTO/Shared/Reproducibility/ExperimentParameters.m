@@ -8,9 +8,13 @@ if isempty(pairs)
     return;
 end
 pairs = pairs(:).';
+if isstring(pairs), pairs = cellstr(pairs); end
 labels = pairs(1:2:end);
 % New extensions can change display labels without renaming their keys.
-prop = findprop(object,'ParameterKeys');
+% Older command-line solvers may be value classes without findprop.
+isHandle = isa(object,'handle');
+prop = [];
+if isHandle, prop = findprop(object,'ParameterKeys'); end
 if ~isempty(prop) && prop.Constant && isequal(prop.GetAccess,'public')
     keys = object.ParameterKeys;
     if isstring(keys), keys = cellstr(keys); end
@@ -27,6 +31,8 @@ parameters = struct('Name',labels,'Key',keys,'Value',pairs(2:2:end));
 % Preserve exact scalar properties when num2str rounded a displayed value.
 properties = fieldnames(object);
 for k = 1:numel(parameters)
+    % Keep values already supplied in their native type by legacy solvers.
+    if ~isHandle || ~(ischar(parameters(k).Value) || isStringScalar(parameters(k).Value)), continue; end
     j = find(strcmpi(parameters(k).Key,properties));
     if ~isscalar(j), continue; end
     prop = findprop(object,properties{j});

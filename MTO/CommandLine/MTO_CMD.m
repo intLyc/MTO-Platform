@@ -8,8 +8,8 @@ function MTOData = MTO_CMD(AlgoCell, ProbCell, varargin)
 %   MTO_CMD({MFEA, MFDE},{CMT1, CMT2}, 5, true, 100, false, 'MTOData.mat', 2333)
 %   MTO_CMD({MFEA, MFDE},{CMT1, CMT2}, 'Reps', 5, 'Parallel', true)
 %   Use Parallel, ResultsNum, SaveDec, SaveName, GlobalSeed and SaveMeta.
-%   Legacy names and positional arguments remain available. SaveMeta is
-%   name-value only.
+%   Legacy names and positional arguments remain available. Both forms
+%   record metadata by default. Use 'SaveMeta',false to omit it.
 
 fprintf('** MToP Command-Line Runner\n');
 
@@ -19,7 +19,7 @@ default.Reps = 1;
 default.Par_Flag = false;
 default.Results_Num = 50;
 default.Save_Dec = false;
-default.Save_Meta = false;
+default.Save_Meta = true;
 default.Save_Name = 'MTOData.mat';
 default.Global_Seed = randi(1e6);
 
