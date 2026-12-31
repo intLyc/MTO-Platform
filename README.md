@@ -140,6 +140,7 @@ In order to enhance reproducibility and avoid unnecessary repeated experiments, 
 **Performance and fixes**
 
 - Reduced startup and checkpoint memory overhead. Large experiment files switch automatically to MAT v7.3. Native benchmarks locate data from other working directories. The [migration table](./Doc/Migration-1x.md#shared-functions) lists replacements for deprecated [1.x helpers](./MTO/Compatibility/).
+- MaT-Gym now uses all weights between hidden layers, and MaT-Brax excludes padded rollouts from observation statistics.
 - Fixed parameter handling, training function conflicts, small-population indexing and CMO-LKT mutation. Corrected constraint learning, CEC17-CSO batch evaluations and [sensor coverage HV points](./Doc/References.md#sensor-coverage-problems). Check [which experiments need a new run](./Doc/Reproducibility.md#changes-affecting-earlier-results) before comparing releases.
 
 ## Release Highlights of MToP v1.11
