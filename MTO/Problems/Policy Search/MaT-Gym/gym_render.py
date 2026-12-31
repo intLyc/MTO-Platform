@@ -119,7 +119,7 @@ def mlp_forward_prop(obs, params, obs_dim, act_dim, hidden_size, num_layers):
     h = np.tanh(np.einsum("ni,nih->nh", obs_vec, W1) + b1)
 
     for W_mid, b_mid in middle_layers:
-        h = np.tanh(np.einsum("nh,nhh->nh", h, W_mid) + b_mid)
+        h = np.tanh(np.einsum("ni,nij->nj", h, W_mid) + b_mid)
 
     logits = np.einsum("nh,nha->na", h, W_end) + b_end
     return logits

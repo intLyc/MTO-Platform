@@ -69,19 +69,20 @@ def get_env_info(env_idx):
 # ---------------------------------------------------------
 # 3. Welford Online Update (JAX Version)
 # ---------------------------------------------------------
-def welford_update_jax(carry_stats, new_batch_obs):
+def welford_update_jax(carry_stats, new_batch_obs, valid_rollouts):
     """
     Updates Welford statistics with a new batch of observations.
     carry_stats: tuple (count, mean, m2) accumulated stats so far
     new_batch_obs: array (batch_size, obs_dim) observations at current step
+    valid_rollouts: boolean mask excluding padding added for parallel evaluation
     """
     n_a, mean_a, m2_a = carry_stats
 
     # Calculate stats for the new batch (Set B)
-    n_b = new_batch_obs.shape[0]  # Number of observations in this sample batch
-    mean_b = jnp.mean(new_batch_obs, axis=0)
-    # M2_b = sum((x - mean_b)^2)
-    m2_b = jnp.sum((new_batch_obs - mean_b) ** 2, axis=0)
+    n_b = jnp.sum(valid_rollouts)
+    mask = valid_rollouts[:, None]
+    mean_b = jnp.sum(new_batch_obs, axis=0, where=mask) / jnp.maximum(n_b, 1)
+    m2_b = jnp.sum((new_batch_obs - mean_b) ** 2, axis=0, where=mask)
 
     # Merge stats (Set A + Set B)
     n_new = n_a + n_b
@@ -154,7 +155,7 @@ def make_eval_function(env, hidden_size, max_steps, num_layers, use_pmap=False):
     act_dim = env.action_size
     obs_dim = env.observation_size
 
-    def step_batch_fn(carry, _):
+    def step_batch_fn(carry, valid_rollouts):
         (
             current_states,
             current_cum_rewards,
@@ -187,9 +188,9 @@ def make_eval_function(env, hidden_size, max_steps, num_layers, use_pmap=False):
         is_done = jnp.where(next_states.done > 0.5, 1.0, 0.0)
         new_done_mask = done_mask * (1.0 - is_done)
 
-        # --- Welford Online Update ---
+        # Keep observations after auto-reset so each real rollout has equal weight.
         new_stats = welford_update_jax(
-            (run_count, run_mean, run_m2), current_states.obs
+            (run_count, run_mean, run_m2), current_states.obs, valid_rollouts
         )
         (new_count, new_mean, new_m2) = new_stats
 
@@ -206,7 +207,7 @@ def make_eval_function(env, hidden_size, max_steps, num_layers, use_pmap=False):
         )
         return new_carry, None
 
-    def eval_chunk(rng_key, chunk_params, obs_mean, obs_std):
+    def eval_chunk(rng_key, chunk_params, obs_mean, obs_std, valid_rollouts):
         count = chunk_params.shape[0]
         rng_batch = jax.random.split(rng_key, count)
         init_states = jax.vmap(env.reset)(rng_batch)
@@ -234,14 +235,15 @@ def make_eval_function(env, hidden_size, max_steps, num_layers, use_pmap=False):
         # Scan loop
         (final_states, final_rewards, _, _, _, final_n, final_mu, final_m2, _), _ = (
             jax.lax.scan(
-                step_batch_fn, init_carry, None, length=int(max_steps), unroll=10
+                lambda carry, _: step_batch_fn(carry, valid_rollouts),
+                init_carry, None, length=int(max_steps), unroll=10
             )
         )
 
         return final_rewards, (final_n, final_mu, final_m2)
 
     if use_pmap:
-        return jax.pmap(eval_chunk, in_axes=(0, 0, None, None))
+        return jax.pmap(eval_chunk, in_axes=(0, 0, None, None, 0))
     else:
         return jax.jit(eval_chunk)
 
@@ -317,8 +319,11 @@ def run_episode(
     else:
         rng_input = rng_base
 
+    # Batches with different amounts of padding can share the same compiled shape.
+    valid_rollouts = np.arange(total_needed + pad_len) < total_needed
+    valid_rollouts = valid_rollouts.reshape(params_jax.shape[:-1])
     raw_scores, raw_stats = JIT_CACHE[cache_key](
-        rng_input, params_jax, obs_mean_jax, obs_std_jax
+        rng_input, params_jax, obs_mean_jax, obs_std_jax, valid_rollouts
     )
 
     # 5. Process Scores
@@ -344,6 +349,8 @@ def run_episode(
         # Merge stats from other devices
         for i in range(1, n_devices):
             n_b = n_list[i]
+            if n_b == 0:
+                continue
             mu_b = mu_list[i]
             m2_b = m2_list[i]
 

@@ -146,7 +146,7 @@ def run_episode_single(env, params, hidden_size, num_layers, mean, std, seed=Non
 
         # 2. Middle Layers
         for W_mid, b_mid in middle_layers:
-            x = np.tanh(np.einsum("nh,nhh->nh", x, W_mid) + b_mid)
+            x = np.tanh(np.einsum("ni,nij->nj", x, W_mid) + b_mid)
 
         # 3. Output Layer
         logits = np.einsum("nh,nha->na", x, W_end) + b_end
@@ -323,7 +323,7 @@ def run_episode_vec(
         # Forward Pass
         h = np.tanh(np.einsum("ni,nih->nh", obs_vec, W1) + b1)
         for W_mid, b_mid in middle_layers:
-            h = np.tanh(np.einsum("nh,nhh->nh", h, W_mid) + b_mid)
+            h = np.tanh(np.einsum("ni,nij->nj", h, W_mid) + b_mid)
         logits = np.einsum("nh,nha->na", h, W_end) + b_end
 
         if act_is_discrete:
