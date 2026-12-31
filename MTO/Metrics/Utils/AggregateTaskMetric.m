@@ -6,6 +6,7 @@ function result = AggregateTaskMetric(data, base, result, aggregate, preserveTas
 result.ConvergeData.X = [];
 result.ConvergeData.Y = [];
 if isempty(base.TableData), return; end
+recorded = ReadRunMetadata(data);
 row = 1;
 for p = 1:numel(data.Problems)
     problem = data.Problems(p);
@@ -17,7 +18,7 @@ for p = 1:numel(data.Problems)
         if preserveTaskX
             baseX = base.ConvergeData.X(row, a, :, :) * problem.T;
         end
-        result = StoreMetricHistory(result, p, a, history, problem.maxFE, data, p, 0, baseX);
+        result = StoreMetricHistory(result, p, a, history, problem.maxFE, data, p, 0, baseX, size(history,2), recorded);
     end
     row = row + problem.T;
 end

@@ -28,6 +28,8 @@ Use MATLAB R2022b or later and the [platform requirements](../README.md#requirem
 | `SaveName` | `Save_Name` | empty | Write a MAT file at the specified path. |
 | `GlobalSeed` | `Global_Seed` | `2333` | Set the first repetition's seed. |
 
+Each repetition uses the next integer seed, up to `2^32-1`. Validation rejects an out-of-range sequence or a file blocking a parent directory of `SaveName` before optimization starts.
+
 The [original runner](#existing-entry-points) keeps its positional order and now records metadata by default. `mto_validate` accepts both sets of fields. Returned `plan.Options` keys retain the existing spellings. `mto_solve` accepts `ResultsNum`, `SaveName` and `GlobalSeed` for a single run. [JSON actions](Agent.md#discover-check-and-execute) list their accepted fields separately.
 
 Built-in and custom algorithms default to `KeepAllHistory = false`. In this mode, `ResultsNum` also limits the checkpoints held during a run, including decisions when `SaveDec` is enabled. Stream solvers can retain all batches when final task budgets are unknown. The current population, solver state and completed runs still require memory.
@@ -168,7 +170,7 @@ For example, merging algorithms with 20 and 30 repetitions combines 20 and keeps
 
 `changes.Groups(k)` reports input indices, per-input selections and the output shape. Pass earlier groups directly to any operation. Nested cell arrays are processed in order. Split returns a flat list of parts, and `InputIndex` maps each part to its input group.
 
-The GUI and default merge sample combined histories down to the shortest length within each group. Splitting later cannot recover discarded checkpoints. Use `'PreserveHistory',true` in MATLAB or `"PreserveHistory":true` in an agent merge to keep each run's original history. When plotting unequal histories, shorter curves repeat their final point for display. `Reduce` retains the last checkpoint when requesting one sample. `Precision` rounds only `Obj` and `CV` to multiples of 10 raised to the supplied exponent.
+The default merge matches **Use shortest** in the GUI and samples each group down to its shortest history. Splitting later cannot recover discarded checkpoints. Use `'PreserveHistory',true` in MATLAB or `"PreserveHistory":true` in an agent merge to keep each run's original history. When plotting unequal histories, shorter curves repeat their final point for display. `Reduce` retains the last checkpoint when requesting one sample. `Precision` rounds only `Obj` and `CV` to multiples of 10 raised to the supplied exponent.
 
 - `layout.HistoryLengths` and `layout.DecisionLengths` report the CV and decision lengths per record. `VariableReps` flags uneven repetition lengths. `UnalignedDec` identifies independent decision histories that are preserved without guessing the checkpoint mapping.
 - `layout.FinalObjectiveOnly` marks older multi-objective records with a final population and a longer CV history. Reading preserves both. Fresh Pareto metrics for a dataset containing these records compare final populations using the last CV. Existing cached curves remain available.
@@ -209,7 +211,7 @@ Compute metrics on the full experiment before choosing plot rows or algorithms. 
 
 `T.Data` holds unrounded display values, `T.DisplayData` includes the GUI symbols and summary rows, and `T.Statistics` holds numeric test results. `mto_stats` alone defaults to Wilcoxon Rank-sum. Significance uses individual repetitions. The displayed statistic determines direction, using the mean for Mean&Std. Signed-rank pairs by repetition index. The two Wilcoxon Holm options adjust against the baseline separately within each row. See the [statistical conventions](../MTO/Shared/Statistics/README.md) for ties, failed runs and Friedman blocks.
 
-The file extension selects CSV, XLSX or TeX. As in the GUI, CSV and XLSX contain formatted text with headers, while TeX highlights best cells. IOHanalyzer CSV requires convergence data. `Run_Time` has no history and `FR` already summarizes repetitions.
+The file extension selects CSV, XLSX or TeX. As in the GUI, CSV and XLSX contain formatted text with headers, while TeX highlights best cells. IOHanalyzer CSV requires convergence data. The export omits padding added for unequal history lengths and retains repeated FE values recorded in a run. `Run_Time` has no history and `FR` already summarizes repetitions.
 
 ## Plot and preview
 

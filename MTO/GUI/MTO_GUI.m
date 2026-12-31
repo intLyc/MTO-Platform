@@ -465,18 +465,7 @@ classdef MTO_GUI < matlab.apps.AppBase
         function data = EcreateExperimentData(app)
             % Capture experiment metadata once, before running any algorithm.
             data.Reps = app.ERepsEditField.Value;
-            data.Problems = [];
-            fields = {'Name', 'T', 'M', 'D', 'N', 'Fnc', 'Lb', 'Ub', 'maxFE'};
-            nodes = app.EProblemsTree.Children;
-            for prob = 1:numel(nodes)
-                object = nodes(prob).NodeData;
-                for i = 1:numel(fields)
-                    data.Problems(prob).(fields{i}) = object.(fields{i});
-                end
-                if max(object.M) > 1
-                    [~, data.Problems(prob).Optimum] = object.getReference();
-                end
-            end
+            data.Problems = DescribeExperimentProblems({app.EProblemsTree.Children.NodeData});
             data.Algorithms = [];
             nodes = app.EAlgorithmsTree.Children;
             for algo = 1:numel(nodes)
@@ -890,7 +879,7 @@ classdef MTO_GUI < matlab.apps.AppBase
             end
             detail = sprintf('%d checkpoints per run',lo);
             if lo ~= hi
-                detail = sprintf('%d-%d checkpoints. Merge uses the shortest per group.',lo,hi);
+                detail = sprintf('%d-%d checkpoints per run.',lo,hi);
             end
             status.Text = {summary;message;detail};
         end
@@ -914,7 +903,18 @@ classdef MTO_GUI < matlab.apps.AppBase
             if strcmp(operation, 'merge')
                 try
                     inputs = arrayfun(@(node) node.NodeData, nodes, 'UniformOutput', false);
-                    [data, info] = ProcessMTOData(inputs, operation, argument);
+                    settings = [nodes.UserData];
+                    limits = vertcat(settings.Limits);
+                    keepAll = false;
+                    if min(limits(:,1)) < max(limits(:,2))
+                        choice = uiconfirm(app.MToPUIFigure, ...
+                            'Runs have different lengths. Align to the shortest per group or keep every checkpoint?', ...
+                            'Merge histories', 'Options', {'Use shortest','Keep all','Cancel'}, ...
+                            'DefaultOption',1, 'CancelOption',3, 'Icon','question');
+                        if strcmp(choice,'Cancel'), return; end
+                        keepAll = strcmp(choice,'Keep all');
+                    end
+                    [data, info] = ProcessMTOData(inputs, operation, argument, keepAll);
                     if ~iscell(data), data = {data}; end
                     for j = 1:numel(data)
                         label = ['Merge ', labels{argument}];
@@ -1154,50 +1154,26 @@ classdef MTO_GUI < matlab.apps.AppBase
                 % set data
                 app.TData = [];
                 app.TData.Reps = 1;
-                app.TData.Problems = [];
-                app.TData.Problems(1).Name = app.TProblemTree.Children(1).NodeData.Name;
-                app.TData.Problems(1).T = app.TProblemTree.Children(1).NodeData.T;
-                app.TData.Problems(1).M = app.TProblemTree.Children(1).NodeData.M;
-                if max(app.TData.Problems(1).M) > 1
-                    problem = app.TProblemTree.Children(1).NodeData;
-                    [refs, optimum] = problem.getReference();
-                    app.TData.Problems(1).Optimum = optimum;
-                    app.TShowTypeDropDown.UserData = refs;
-                else
-                    app.TShowTypeDropDown.UserData = [];
-                end
-                app.TData.Problems(1).D = app.TProblemTree.Children(1).NodeData.D;
-                app.TData.Problems(1).N = app.TProblemTree.Children(1).NodeData.N;
-                app.TData.Problems(1).Fnc = app.TProblemTree.Children(1).NodeData.Fnc;
-                app.TData.Problems(1).Lb = app.TProblemTree.Children(1).NodeData.Lb;
-                app.TData.Problems(1).Ub = app.TProblemTree.Children(1).NodeData.Ub;
-                app.TData.Problems(1).maxFE = app.TProblemTree.Children(1).NodeData.maxFE;
-                app.TData.Algorithms = [];
-                app.TData.Algorithms(1).Name = app.TAlgorithmTree.Children(1).NodeData.Name;
-                app.TData.Algorithms(1).Para = app.TAlgorithmTree.Children(1).NodeData.getParameter();
+                problem = app.TProblemTree.Children(1).NodeData;
+                algorithm = app.TAlgorithmTree.Children(1).NodeData;
+                [app.TData.Problems, refs] = DescribeExperimentProblems({problem}, true);
+                app.TShowTypeDropDown.UserData = refs;
+                app.TData.Algorithms(1).Name = algorithm.Name;
+                app.TData.Algorithms(1).Para = algorithm.getParameter();
                 app.TData.Results = [];
                 app.TData.RunTimes = [];
 
-                % run
-                app.TAlgorithmTree.Children(1).NodeData.Result_Num = 50;
-                app.TAlgorithmTree.Children(1).NodeData.Save_Dec = 0;
-                app.TAlgorithmTree.Children(1).NodeData.reset();
-                app.TAlgorithmTree.Children(1).NodeData.Check_Status_Fn = @app.TcheckPauseStopStatus;
-                app.TAlgorithmTree.Children(1).NodeData.Draw_Dec = app.TDrawDecCheckBox.Value;
-                app.TAlgorithmTree.Children(1).NodeData.Draw_Obj = app.TDrawObjCheckBox.Value;
-                app.TAlgorithmTree.Children(1).NodeData.drawInit(app.TProblemTree.Children(1).NodeData);
-                app.TAlgorithmTree.Children(1).NodeData.run(app.TProblemTree.Children(1).NodeData);
-                tmp = app.TAlgorithmTree.Children(1).NodeData.getResult(app.TProblemTree.Children(1).NodeData);
-                for t = 1:size(tmp, 1)
-                    for g = 1:size(tmp,2)
-                        if max(app.TData.Problems(1).M) > 1
-                            app.TData.Results(1,1,1).Obj{t}(g, :, :) = tmp(t, g).Obj(:, :);
-                        else
-                            app.TData.Results(1,1,1).Obj(t, g, :, :) = tmp(t, g).Obj(:, :);
-                        end
-                        app.TData.Results(1,1,1).CV(t, g, :) = tmp(t, g).CV;
-                    end
-                end
+                % Run with the Test module's existing checkpoint and drawing settings.
+                algorithm.Result_Num = 50;
+                algorithm.Save_Dec = 0;
+                algorithm.reset();
+                algorithm.Check_Status_Fn = @app.TcheckPauseStopStatus;
+                algorithm.Draw_Dec = app.TDrawDecCheckBox.Value;
+                algorithm.Draw_Obj = app.TDrawObjCheckBox.Value;
+                algorithm.drawInit(problem);
+                algorithm.run(problem);
+                [tmp, app.TData.Meta.History] = GetExperimentResult(algorithm, problem);
+                app.TData.Results = ConvertExperimentResult(tmp, max(problem.M) > 1);
             catch ME
                 if strcmp(ME.message, 'User Stop')
                     return;
@@ -1368,6 +1344,10 @@ classdef MTO_GUI < matlab.apps.AppBase
             cleanup = onCleanup(@() app.finishRun('Experiment')); %#ok<NASGU>
             try
                 app.EStopFlag = false;
+                seeds = -ones(1, app.ERepsEditField.Value);
+                if app.ERngSeedCheckBox.Value
+                    seeds = ExperimentSeeds(app.ERngSeedEditField.Value, app.ERepsEditField.Value);
+                end
                 if app.EParallelCheckBox.Value
                     workerPaths = ParallelMTOPath(); %#ok<NASGU>
                 end
@@ -1389,12 +1369,6 @@ classdef MTO_GUI < matlab.apps.AppBase
                 app.EresetTable({problems.Name}, {algorithms.Name});
                 app.EupdateTableReps();
                 app.EresetTableAlgorithmDropDown({algorithms.Name});
-
-                % Each repetition uses the same seed across all algorithms and problems.
-                seeds = -ones(1, MTOData.Reps);
-                if app.ERngSeedCheckBox.Value
-                    seeds = app.ERngSeedEditField.Value + (0:MTOData.Reps-1);
-                end
 
                 meta = [];
                 if ~ispref('MToP', 'SaveMeta') || isequal(getpref('MToP', 'SaveMeta'), true)
@@ -1745,102 +1719,39 @@ classdef MTO_GUI < matlab.apps.AppBase
                                  'Options', {'Current Table (tex, xlsx, csv)', 'IOHanalyzer Data (csv)', 'Best Dec/PopDecs (mat)', 'Cancel'}, ...
                                  'DefaultOption', 'Cancel', 'Icon', 'question');
 
-            if contains(selection, 'Current Table')
-                % save table
-    
-                % check selected file name
-                filter = {'*.tex'; '*.xlsx';'*.csv';};
-                [file_name, dir_name] = SelectMTOFile(app.MToPUIFigure, 'save', filter, 'Export');
-                
-                if file_name == 0
-                    return;
-                end
-                WriteExperimentTable(fullfile(dir_name, file_name), app.EUITable.Data, ...
-                    app.EUITable.RowName, app.EUITable.ColumnName, app.EHighlightMatrix, ...
-                    app.EHighlightTypeDropDown.Value, contains(file_name, 'tex'));
-            elseif contains(selection, 'IOHanalyzer')
-                % save current metric convergence
-
-                 % check selected file name
-                if ~PrepareExperimentPlot(app, 'Convergence'), return; end
-                filter = {'*.csv';};
-                [file_name, dir_name] = SelectMTOFile(app.MToPUIFigure, 'save', filter, 'Export');
-                
-                if file_name == 0
-                    return;
-                end
-                % Export the displayed calculation, including analysis-only overrides.
-                current.ColumnName = app.EUITable.ColumnName;
-                current.RowName = app.EUITable.RowName(1:size(app.EResultTableData,1));
-                current.ConvergeData = app.EResultConvergeData;
-                table_out = IOHconvert(current, app.EData.Problems);
-                writetable(table_out, [dir_name, file_name]);
-            elseif strcmp(selection, 'Best Dec/PopDecs (mat)')
-                % save best dec of algorithms on problems
-
-                if ~isfield(app.EData.Results,'Dec') || any(cellfun(@isempty,{app.EData.Results.Dec}))
-                    msg = 'Some runs have no saved decisions. Split the data to export recorded runs.';
-                    uiconfirm(app.MToPUIFigure, msg, 'warning', 'Icon', 'warning');
-                    return;
-                end
-                if contains(app.EDataTypeDropDown.Value, 'Reps') || ...
-                        contains(app.EDataTypeDropDown.Value, 'Time')
-                    msg = 'Please select metric data';
-                    uiconfirm(app.MToPUIFigure, msg, 'warning', 'Icon', 'warning');
-                    return;
-                end
-                % check selected file name
-                filter = {'*.mat'; };
-                [file_name, dir_name] = SelectMTOFile(app.MToPUIFigure, 'save', filter, 'Export');
-
-                if file_name == 0
-                    return;
-                end
-
-                % get best dec
-                prob_num = length(app.EData.Problems);
-                Decs = {};
-
-                table_data = app.EResultTableData;
-                m = size(table_data, 1);
-                idx = zeros(m, 2);
-                for i = 1:m
-                    slice = reshape(table_data(i,:,:), size(table_data,2), size(table_data,3));
-                    if app.EMetricMin
-                        [~, linearIdx] = min(slice(:));
-                    else
-                        [~, linearIdx] = max(slice(:));
+            try
+                if contains(selection, 'Current Table')
+                    filter = {'*.tex'; '*.xlsx'; '*.csv'};
+                    [file, folder] = SelectMTOFile(app.MToPUIFigure, 'save', filter, 'Export');
+                    if isequal(file,0), return; end
+                    current.DisplayData = app.EUITable.Data;
+                    current.RowName = app.EUITable.RowName;
+                    current.ColumnName = app.EUITable.ColumnName;
+                    current.Highlight = app.EHighlightMatrix;
+                    current.HighlightType = app.EHighlightTypeDropDown.Value;
+                    mto_export(current, fullfile(folder,file), 'Overwrite',true);
+                elseif contains(selection, 'IOHanalyzer')
+                    if ~PrepareExperimentPlot(app, 'Convergence'), return; end
+                    [file, folder] = SelectMTOFile(app.MToPUIFigure, 'save', {'*.csv'}, 'Export');
+                    if isequal(file,0), return; end
+                    % Include analysis-only overrides and the original run lengths.
+                    current.ColumnName = app.EUITable.ColumnName;
+                    current.RowName = app.EUITable.RowName(1:size(app.EResultTableData,1));
+                    current.ConvergeData = app.EResultConvergeData;
+                    mto_export(current, fullfile(folder,file), 'Type','IOHanalyzer', ...
+                        'Data',app.EData, 'Overwrite',true);
+                elseif strcmp(selection, 'Best Dec/PopDecs (mat)')
+                    if contains(app.EDataTypeDropDown.Value, {'Reps','Time'})
+                        uialert(app.MToPUIFigure, 'Select a per-run metric first.', 'Export', 'Icon','warning');
+                        return;
                     end
-                    [row, col] = ind2sub(size(slice), linearIdx);
-                    idx(i, :) = [row, col];
+                    Decs = BestExperimentDecisions(app.EData, app.EResultTableData, app.EMetricMin);
+                    [file, folder] = SelectMTOFile(app.MToPUIFigure, 'save', {'*.mat'}, 'Export');
+                    if isequal(file,0), return; end
+                    WriteMTOMatFile(struct('Decs', {Decs}), fullfile(folder,file), true);
                 end
-
-                if m == prob_num
-                    % each problem contains tasks
-                    for p = 1:prob_num
-                        for t = 1:app.EData.Problems(p).T
-                            if max(app.EData.Problems(p).M) > 1
-                                Decs{p, t} = squeeze(app.EData.Results(p, idx(p,1), idx(p,2)).Dec(t,end,:,1:app.EData.Problems(p).D(t)));
-                            else
-                                Decs{p, t} = squeeze(app.EData.Results(p, idx(p,1), idx(p,2)).Dec(t,end,1:app.EData.Problems(p).D(t)))';
-                            end
-                        end
-                    end
-                else
-                    % each task
-                    task_count = 0;
-                    for p = 1:prob_num
-                        for t = 1:app.EData.Problems(p).T
-                            task_count = task_count + 1;
-                            if max(app.EData.Problems(p).M) > 1
-                                Decs{p, t} = squeeze(app.EData.Results(p, idx(task_count,1), idx(task_count,2)).Dec(t,end,:,1:app.EData.Problems(p).D(t)));
-                            else
-                                Decs{p, t} = squeeze(app.EData.Results(p, idx(task_count,1), idx(task_count,2)).Dec(t,end,1:app.EData.Problems(p).D(t)))';
-                            end
-                        end
-                    end
-                end
-                WriteMTOMatFile(struct('Decs', {Decs}), fullfile(dir_name, file_name), true);
+            catch ME
+                uialert(app.MToPUIFigure, ME.message, 'Export', 'Icon','warning','Interpreter','none');
             end
         end
 

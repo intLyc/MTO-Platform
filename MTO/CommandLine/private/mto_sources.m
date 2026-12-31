@@ -25,6 +25,12 @@ events = meta.Processing;
 if ~iscell(events), yes = true; return; end
 for i = 1:numel(events)
     event = events{i};
+    % New scoped transformations are also recorded on the affected leaves.
+    % Older unscoped records still apply to the entire dataset.
+    if isstruct(event) && isscalar(event) && isfield(event,'AffectedSources') && ...
+            isfield(event,'Operation') && any(strcmpi(event.Operation,{'precision','reduce'}))
+        continue;
+    end
     if ~isstruct(event) || ~isscalar(event) || ~isfield(event,'Operation') || ...
             ~any(strcmpi(event.Operation,{'merge','split'}))
         yes = true;

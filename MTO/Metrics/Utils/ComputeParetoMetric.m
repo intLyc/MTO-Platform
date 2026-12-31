@@ -31,6 +31,7 @@ end
 finalOnly = any(arrayfun(@(r) size(r.CV, 2) > 1 && size(r.Obj{1}, 1) == 1, data.Results(:)));
 width = 1;
 if ~finalOnly, width = max(arrayfun(@(r) size(r.CV, 2), data.Results(:))); end
+recorded = ReadRunMetadata(data);
 row = 1;
 for p = 1:numel(data.Problems)
     problem = data.Problems(p);
@@ -72,7 +73,7 @@ for p = 1:numel(data.Problems)
             if ~competitive, budget = budget / problem.T; end
             task = 0;
             if ~competitive, task = group; end
-            result = StoreMetricHistory(result, row, a, values, budget, data, p, task, [], width);
+            result = StoreMetricHistory(result, row, a, values, budget, data, p, task, [], width, recorded);
             result.ParetoData.Obj(row, a, 1:data.Reps) = reshape(fronts, 1, 1, []);
         end
         result.ParetoData.Optimum{row} = frontsForPlot{row};

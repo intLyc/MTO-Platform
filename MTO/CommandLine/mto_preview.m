@@ -49,6 +49,8 @@ if ismember(view, {'Convergence', 'Pareto Front'})
     state.TData.Algorithms = input.Algorithms(algorithm);
     state.TData.Results = input.Results(problem, algorithm, o.Rep);
     state.TData.RunTimes = input.RunTimes(problem, algorithm, o.Rep);
+    history = ReadRunMetadata(input);
+    state.TData.Meta.History = history(problem, algorithm, o.Rep);
     if any(input.Problems(problem).M > 1) || ~isempty(o.Reference)
         refs = ResolveMTOReference(input,o.Reference);
         refs = refs([refs.Problem]==problem);

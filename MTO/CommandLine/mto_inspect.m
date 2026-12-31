@@ -27,7 +27,10 @@ if isfield(data.Problems,'M') && any([data.Problems.M]>1)
 end
 [~,partialNames] = readPartialMetrics(data);
 if ~isempty(partialNames), info.PartialMetrics = unique(partialNames,'stable'); end
-info.RecordedFE = 0;
+[~,stopFE,seeds,sampled] = ReadRunMetadata(data);
+info.RecordedFE = nnz(isfinite(stopFE));
+info.RecordedCheckpointFE = nnz(sampled);
+info.RecordedSeeds = nnz(isfinite(seeds));
 info.Metrics = struct('Name',{},'Provenance',{});
 if isfield(data,'Metrics') && isstruct(data.Metrics) && isfield(data.Metrics,'Name')
     for k = 1:numel(data.Metrics)
@@ -35,11 +38,6 @@ if isfield(data,'Metrics') && isstruct(data.Metrics) && isfield(data.Metrics,'Na
         info.Metrics(k).Name = name;
         info.Metrics(k).Provenance = MetricProvenance(data,name);
     end
-end
-if isfield(data,'Meta') && isstruct(data.Meta) && isscalar(data.Meta) && ...
-        isfield(data.Meta,'History') && isstruct(data.Meta.History) && ...
-        isfield(data.Meta.History,'StopFE') && isequal(size(data.Meta.History),size(data.Results))
-    info.RecordedFE = nnz(arrayfun(@(h) ~isempty(h.StopFE),data.Meta.History));
 end
 [sources,map,axes,changed] = mto_sources(data);
 ids = unique(map(:)).';
@@ -63,6 +61,14 @@ for k = 1:numel(ids)
     else
         status = mto_replay_status(source,changed,layout.HistoryLengths(subset),local);
         status.Selection = struct('Problems',idx{1},'Algorithms',idx{2},'Reps',idx{3});
+        % Older runners may record seeds without the settings needed for replay.
+        % Report a single sequence only when all runs agree per repetition.
+        if isempty(status.Seeds)
+            recorded = reshape(seeds(idx{:}),[],numel(idx{3}));
+            if all(isfinite(recorded),'all') && all(recorded == recorded(1,:),'all')
+                status.Seeds = recorded(1,:);
+            end
+        end
     end
     status.Index = id;
     status.Records = nnz(subset);

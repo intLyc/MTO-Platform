@@ -147,7 +147,7 @@ Test selects IGD when every task has a known front, fixed-point HV when all poin
    * Choose Wilcoxon, Friedman or None under **Stat. test**. **Baseline** selects the comparison algorithm and **Highlight** controls which values are marked.
    * Wilcoxon tests use individual runs to assess significance. For significant results, `+` and `-` indicate a better or worse table statistic than Base, respectively. The comparison uses values before formatting and the mean for Mean&Std. Ties and non-significant results show `=`. Undefined tests have no symbol.
    * The second row shows the data source. Hover over the filename for its full path. `stored metric` indicates a saved score. `reference override` indicates a reference chosen for this analysis.
-   * Click **Export** to export a table. With **Save Dec** enabled during the run, **Best Dec/PopDecs (mat)** exports the decisions of the best measured run per row. The selected metric determines whether to minimize or maximize.
+   * Click **Export** to export a table. With **Save Dec** enabled during the run, **Best Dec/PopDecs (mat)** exports the decisions of the best measured run per row. The selected metric determines whether to minimize or maximize. Choose a metric with individual scores for each run. FR summarizes all repetitions. If the final population size was recorded, the export excludes padding.
    * Select the table cells again after changing metrics or loading data. For a score-only archive, MToP tries to reconstruct missing plots from the recorded results. If it cannot verify the scores, it keeps the table and explains why the plot is unavailable.
 
 6. **Read / Save Data**
@@ -163,14 +163,14 @@ Test selects IGD when every task has a known front, fixed-point HV when all poin
 
 The example splits CMT into MFEA and MFDE results. Select both and click **Algorithm** under **Merge by** to recombine them. The tree keeps the original and both intermediate datasets. The [earlier workflow diagram](./ReadmeFigure/DataProcess.png) shows the previous layout.
 
-1. **Load Data** opens one or more MAT files. Each root shows counts of problems (P), algorithms (A), repetitions (Reps) and checkpoints (CP). Expand it for names, decision coverage and stored metrics. Selecting any detail row selects its dataset once. Right-click a dataset and choose **View Metadata** to check the recorded settings. Older files without metadata remain usable.
+1. **Load Data** opens one or more MAT files. Each root shows counts of problems (P), algorithms (A), repetitions (Reps) and checkpoints (CP). Expand it for names, decision coverage and stored metrics. Selecting any detail row selects its dataset once. Right-click a dataset and choose **View Metadata** to check seeds, evaluation counts, processing history and replay readiness. For merged data, each source lists its problem, algorithm and repetition indices. Older files without metadata remain usable.
 2. Use **Up / Down** to set the order. Choose Reps, Algorithm or Problem under **Split by** or **Merge by**. The new results are selected and marked with an asterisk until saved. Split mixed single- and multi-objective data by problem before viewing Pareto metrics.
 3. **Adjust Precision** rounds objectives and constraint violations. Use `-4` for four decimal places. Small violations may round to zero. **Reduce** skips datasets already within the checkpoint limit.
 4. Double-click a root to rename it for display. **Save Data** prompts for one file or a folder for multiple files. Batch saves number conflicting names automatically. **Remove** leaves files on disk intact.
 
 Load existing and new `MTOData` files together. The GUI merges in tree order and aligns matching settings on the other axes. If only part of the experiment overlaps, the tree shows separate groups and their input numbers. All groups can be saved, split or combined again. For example, merging algorithms with 20 and 30 repetitions produces a joint group of 20 and a separate group of 10.
 
-The GUI samples combined histories down to the shortest length in each group. Keep the originals or use [the command-line option to keep all checkpoints](./Command-Line.md#combine-runs-across-versions). When only some runs saved decisions, splitting out those runs restores their decisions.
+For unequal checkpoint counts, **Use shortest** (default) samples each group down to its shortest history. Splitting cannot recover discarded checkpoints. **Keep all** retains every run’s original history, like [`'PreserveHistory',true`](./Command-Line.md#combine-runs-across-versions). When only some runs saved decisions, splitting out those runs restores their decisions.
 
 Absolute scores such as `HV_RefPoint` follow their measured runs. If only some files contain a metric, `Meta.PartialMetrics` keeps the available blocks until a split isolates a complete comparison. This also preserves any curves and Pareto populations available for only part of a table. Relative metrics such as pooled HV and rankings require a new calculation. Splitting or merging repetitions also recomputes the feasible rate from the applicable runs.
 

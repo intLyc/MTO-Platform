@@ -26,7 +26,7 @@ The [planar arm benchmark (PKACP)](../MTO/Problems/Real-world%20Applications/Pla
 
 ## Check and replay
 
-In the GUI's **Data Process Module**, right-click a dataset and choose **View Metadata**. In MATLAB, use `mto_inspect` for a summary or `D = mto_load('Experiment.mat')` to read the saved fields. For older files, check `isfield(D,'Meta')` before accessing `D.Meta`.
+In the GUI's **Data Process Module**, right-click a dataset and choose **View Metadata**. In MATLAB, use `mto_inspect` for a summary or `D = mto_load('Experiment.mat')` to read the saved fields. For merged files, the viewer reports the current problem, algorithm and repetition indices for each source, its processing steps and any replay limitations. For older files, check `isfield(D,'Meta')` before accessing `D.Meta`.
 
 ```matlab
 info = mto_inspect('Experiment.mat');
@@ -36,7 +36,7 @@ disp(result.EnvironmentDifferences);
 disp(result.Matched);
 ```
 
-`mto_inspect` checks the recorded evidence without running an algorithm. `ReplayReady` is a preliminary check. Construction, installed code and resources must also be available. `Decisions` counts records with available decisions, including the subset held in `PartialDecisions` after a mixed merge. A historical archive can remain useful for tables and plots even if it cannot be replayed.
+`mto_inspect` checks the recorded evidence without running an algorithm. `ReplayReady` is a preliminary check. Construction, installed code and resources must also be available. `Decisions` counts records with available decisions, including the subset held in `PartialDecisions` after a mixed merge. `RecordedFE`, `RecordedCheckpointFE` and `RecordedSeeds` count runs with a known stopping FE, recorded checkpoint coordinates and a known seed, respectively. Older top-level `StopFE`, `CheckpointFE` and `Seeds` are used when their dimensions match the records and newer values are absent. These fields alone cannot establish replay readiness.
 
 `mto_replay` rebuilds catalog objects from numeric scalar settings and the three-element `F` and `CR` vectors of CMO-LKT. It uses the selected source's recorded seeds. Text choices and other vectors listed in `DefaultChecks` must agree with the installed defaults. All recorded parameter values are checked again before optimization begins. The replay never calls a problem handle saved in an archive. For an external application supply the [original registered factory](Applications.md#register-an-application-for-json). Only work with trusted MAT files. Loading classes or constructing problems can run project code.
 
@@ -50,7 +50,7 @@ Replay constructs a new solver. If your algorithm uses earlier generations, set 
 
 Ordinary runs record total FE at actual checkpoints. Task plots retain the platform convention of average FE per task (total divided by T). Task streams record local task evaluations independently. Their problem-level curves retain budget-based coordinates where a common measured clock is unavailable. Repeated coordinates and budget overshoot are valid. Historical files without aligned records keep the original plotting rule or their stored curve.
 
-[Split and merge](Command-Line.md#combine-runs-across-versions) retain source coordinates across repeated operations. Parts split from the same recorded experiment can be recombined and replayed in a different order. If only some configurations match, inspect each returned group separately. Select one source at a time for replay. Missing seeds and evaluation counts stay unknown. Keep raw archives for replay after shortening or rounding histories.
+[Split and merge](Command-Line.md#combine-runs-across-versions) retain source coordinates across repeated operations. Parts split from the same recorded experiment can be recombined and replayed in a different order. If only some configurations match, inspect each returned group separately. Select one source at a time for replay. Missing seeds and evaluation counts stay unknown. Keep raw archives for replay after shortening or rounding histories. A reduction or rounding step that leaves a source unchanged preserves its replay eligibility. For an older transformation without source-level tracking, use the original archive.
 
 Each source in `info.Sources` reports its known seeds and the numeric indices to use in the current dataset. This works even when two sources have the same display names. An empty `Selection` means the source needs to be divided into smaller rectangular blocks.
 

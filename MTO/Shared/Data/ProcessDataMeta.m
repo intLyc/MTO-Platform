@@ -1,4 +1,4 @@
-function data = ProcessDataMeta(inputs, data, operation, argument, index)
+function data = ProcessDataMeta(inputs, data, operation, argument, index, changed)
 %PROCESSDATAMETA Follow the original problem, algorithm and repetition order.
 %   A merged dataset keeps only shared settings and correctly aligned arrays
 %   at the top level. Sources preserves each input's own extension fields.
@@ -24,17 +24,17 @@ switch operation
         end
     case 'reduce'
         meta = reduceMeta(meta, inputs{1}, index);
-        if ReadMTODataSourceMap(meta, data)
-            for id = unique(meta.SourceIndex(:)).'
-                leaf = meta.Sources{id};
-                meta.Sources{id}.Fields = sampleCheckpoints(leaf.Fields, leaf.Shape, index);
-            end
-        end
 end
 % A later merge replaces the top-level operation list. Keep evidence of
 % changes on the affected sources as well, without marking unrelated runs.
 if ismember(operation,{'precision','reduce'}) && ReadMTODataSourceMap(meta,data)
-    for id = unique(meta.SourceIndex(:)).'
+    if nargin < 6, changed = true(size(data.Results)); end
+    affected = reshape(unique(meta.SourceIndex(changed)),1,[]);
+    for id = affected
+        if strcmp(operation,'reduce')
+            leaf = meta.Sources{id};
+            meta.Sources{id}.Fields = sampleCheckpoints(leaf.Fields, leaf.Shape, index);
+        end
         if ~isfield(meta.Sources{id},'Meta'), continue; end
         original = meta.Sources{id}.Meta;
         if ~isstruct(original) || ~isscalar(original), continue; end
@@ -44,6 +44,7 @@ if ismember(operation,{'precision','reduce'}) && ReadMTODataSourceMap(meta,data)
             meta.Sources{id}.Meta = original;
         end
     end
+    event.AffectedSources = affected;
 end
 if ~isfield(meta, 'Processing')
     meta.Processing = {};
@@ -222,11 +223,12 @@ for i = 1:numel(inputs)
         % another source, including when a split is merged back in order.
         ids = source.Meta.SourceIndex;
         remap = zeros(1,numel(source.Meta.Sources));
+        retain = any(different) || ~isempty(fieldnames(extra));
         for id = unique(ids(:)).'
             leaf = source.Meta.Sources{id};
             leaf.Fields = sampleCheckpoints(leaf.Fields, leaf.Shape, count);
-            for field = fieldnames(extra).'
-                if ~isfield(leaf.Fields,field{1}), leaf.Fields.(field{1}) = extra.(field{1}); end
+            if retain
+                leaf = retainSourceFields(leaf,source,coordinates{i},id,extra,descriptors(different));
             end
             match = prior(id);
             if isfield(leaf,'SourceID') && ischar(leaf.SourceID) && ~isempty(leaf.SourceID)
@@ -334,6 +336,43 @@ for block = {'Random','Experiment'}
     end
 end
 data.Meta = meta;
+end
+
+function leaf = retainSourceFields(leaf, source, axes, id, extra, descriptors)
+% Previously shared fields may cease to be common on a later merge. Save
+% only this source's portion at its original coordinates, even after splits.
+names = setdiff(fieldnames(extra),fieldnames(leaf.Fields));
+descriptors = setdiff(descriptors,fieldnames(leaf));
+if isempty(names) && isempty(descriptors), return; end
+shape = resultShape(source);
+records = find(source.Meta.SourceIndex == id);
+[current{1:3}] = ind2sub(shape,records);
+local = cellfun(@(a)a(records),axes,'UniformOutput',false);
+for key = reshape(descriptors,1,[])
+    axis = 1 + strcmp(key{1},'Algorithms');
+    items = source.(key{1});
+    saved = items([]);
+    saved(local{axis}) = items(current{axis});
+    leaf.(key{1}) = saved;
+end
+keys = recordFields(extra,shape);
+for key = names.'
+    name = key{1};
+    value = extra.(name);
+    if ismember(name,keys)
+        idx = sub2ind(leaf.Shape,local{:});
+        values = reshape(value,prod(shape),[]);
+        saved = zeros(prod(leaf.Shape),size(values,2),'like',value);
+        saved(idx,:) = values(records,:);
+        value = reshape(saved,[leaf.Shape,size(values,2)]);
+    elseif strcmp(name,'Seeds') && isnumeric(value) && isvector(value) && numel(value)==shape(3)
+        saved = zeros(1,leaf.Shape(3),'like',value);
+        saved(local{3}) = value(current{3});
+        if ~isrow(value), saved = saved.'; end
+        value = saved;
+    end
+    leaf.Fields.(name) = value;
+end
 end
 
 function leaf = withoutHandles(leaf)

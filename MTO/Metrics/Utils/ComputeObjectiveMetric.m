@@ -7,6 +7,7 @@ result.ConvergeData.X = [];
 result.ConvergeData.Y = [];
 if any([data.Problems.M] ~= 1), return; end
 lengths = arrayfun(@(r) size(r.CV, 2), data.Results);
+recorded = ReadRunMetadata(data);
 width = max(lengths(:));
 row = 1;
 for p = 1:numel(data.Problems)
@@ -26,11 +27,11 @@ for p = 1:numel(data.Problems)
         if perTask
             for t = 1:problem.T
                 history = reshape(values(:, t, :), data.Reps, count);
-                result = StoreMetricHistory(result, row + t - 1, a, history, problem.maxFE / problem.T, data, p, t, [], width);
+                result = StoreMetricHistory(result, row + t - 1, a, history, problem.maxFE / problem.T, data, p, t, [], width, recorded);
             end
         else
             history = aggregate(values);
-            result = StoreMetricHistory(result, p, a, reshape(history, data.Reps, count), problem.maxFE, data, p, 0, [], width);
+            result = StoreMetricHistory(result, p, a, reshape(history, data.Reps, count), problem.maxFE, data, p, 0, [], width, recorded);
         end
     end
     row = row + problem.T;

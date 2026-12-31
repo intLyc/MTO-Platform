@@ -4,31 +4,7 @@ function [Data, refs, warnings] = RunMTOExperiment(AlgoObject, ProbObject, Reps,
 nProb = numel(ProbObject);
 nAlgo = numel(AlgoObject);
 Data.Reps = Reps;
-Data.Problems = [];
-parts = cell(1,nProb);
-for prob = 1:nProb
-    problem = ProbObject{prob};
-    Data.Problems(prob).Name = problem.Name;
-    Data.Problems(prob).T = problem.T;
-    Data.Problems(prob).M = problem.M;
-    if max(Data.Problems(prob).M) > 1
-        [tasks, Data.Problems(prob).Optimum] = problem.getReference();
-        [tasks.Problem] = deal(prob);
-        parts{prob} = tasks;
-    end
-    Data.Problems(prob).D = problem.D;
-    Data.Problems(prob).N = problem.N;
-    Data.Problems(prob).Fnc = problem.Fnc;
-    Data.Problems(prob).Lb = problem.Lb;
-    Data.Problems(prob).Ub = problem.Ub;
-    Data.Problems(prob).maxFE = problem.maxFE;
-    if ~isempty(parts{prob})
-        saved = readTaskReferences(Data.Problems(prob),class(problem));
-        extra = referenceOverrides(parts{prob},saved);
-        if ~isempty(extra), Data.Problems(prob).ReferenceOverride = extra; end
-    end
-end
-refs = [parts{:}];
+[Data.Problems, refs] = DescribeExperimentProblems(ProbObject, true);
 
 Data.Algorithms = [];
 for algo = 1:nAlgo
@@ -105,28 +81,6 @@ if saveMeta
     [Data.Results, Data.Meta.History] = MakeGenEqual(Results, Data.Meta.History);
 else
     Data.Results = MakeGenEqual(Results);
-end
-end
-
-function extra = referenceOverrides(tasks,saved)
-% A numeric 1.x Optimum cannot distinguish a singleton front from a point,
-% or hold a front and a separate HV point. Keep only missing task settings.
-extra = {};
-for t = 1:numel(tasks)
-    r = tasks(t);
-    sameFront = isequaln(r.Front,saved(t).Front);
-    % An explicit front stays certified even if an export drops Fnc and
-    % Meta and the chosen point happens to equal the front maximum.
-    sameEvidence = isempty(r.Front) || (strcmp(r.Source,saved(t).Source) && ...
-        strcmp(r.HVSource,saved(t).HVSource));
-    if sameFront && sameEvidence && strcmp(r.FrontKind,saved(t).FrontKind) && ...
-            isequaln(r.HVPoint,saved(t).HVPoint)
-        continue;
-    end
-    % Problem indices may change on a split. Task indices remain local.
-    spec = rmfield(r,{'Problem','Name','HVLowerBound'});
-    if sameFront, spec = rmfield(spec,'Front'); end
-    extra{end+1} = spec; %#ok<AGROW>
 end
 end
 

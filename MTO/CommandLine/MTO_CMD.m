@@ -55,9 +55,9 @@ else
 end
 
 %% Run using the original seed sequence and save policy
+seeds = ExperimentSeeds(globalSeed, Reps);
 AlgoObject = createObjects(AlgoCell);
 ProbObject = createObjects(ProbCell);
-seeds = (0:Reps - 1) + globalSeed;
 MTOData = RunMTOExperiment(AlgoObject, ProbObject, Reps, useParallel, ...
     resultsNum, saveDec, seeds, saveMeta, true);
 WriteMTOData(MTOData, saveName);

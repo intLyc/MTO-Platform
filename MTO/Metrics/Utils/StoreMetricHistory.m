@@ -1,4 +1,4 @@
-function result = StoreMetricHistory(result, row, algorithm, values, budget, data, p, task, baseX, width)
+function result = StoreMetricHistory(result, row, algorithm, values, budget, data, p, task, baseX, width, recorded)
 % Store a repetitions-by-checkpoints matrix without squeezing singleton axes.
 reps = size(values, 1);
 count = size(values, 2);
@@ -10,22 +10,27 @@ else
 end
 % Legacy archives retain their original coordinates. In mixed datasets
 % replace the estimate only for repetitions with recorded sampling times.
-if nargin >= 8 && isfield(data,'Meta') && isstruct(data.Meta) && isscalar(data.Meta) && ...
-        isfield(data.Meta,'History') && isstruct(data.Meta.History) && ...
-        isequal(size(data.Meta.History),size(data.Results))
+if nargin >= 8 && isstruct(data) && isscalar(data) && isfield(data,'Results')
+    % Built-ins resolve the complete source map once per metric.
+    if nargin < 11, recorded = ReadRunMetadata(data); end
     for r = 1:reps
-        h = data.Meta.History(p,algorithm,r);
+        h = recorded(p,algorithm,r);
         fe = [];
         if task > 0 && isfield(h,'TaskCheckpointFE') && isnumeric(h.TaskCheckpointFE) && ...
                 size(h.TaskCheckpointFE,1) == data.Problems(p).T
-            fe = h.TaskCheckpointFE(task,:);
+            fe = double(h.TaskCheckpointFE(task,:));
         elseif isfield(h,'CheckpointFE') && isnumeric(h.CheckpointFE) && isvector(h.CheckpointFE)
-            fe = reshape(h.CheckpointFE,1,[]);
+            fe = reshape(double(h.CheckpointFE),1,[]);
             % The standard task view uses *average* evaluations per task.
             if task > 0, fe = fe ./ data.Problems(p).T; end
         end
+        n = size(data.Results(p,algorithm,r).CV,2);
         if isempty(fe) || ~isreal(fe) || any(~isfinite(fe) | fe < 0) || ...
-                any(diff(fe) < 0) || numel(fe) ~= size(data.Results(p,algorithm,r).CV,2)
+                any(diff(fe) < 0) || numel(fe) ~= n
+            % Estimate against this run's length before plotting any padding.
+            if n < count && (nargin < 9 || isempty(baseX))
+                x(r,:) = min(1:count,n) ./ n .* budget;
+            end
             continue;
         end
         if count == 1

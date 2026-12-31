@@ -1,5 +1,11 @@
-function result_table = IOHconvert(metric_result, problems)
+function result_table = IOHconvert(metric_result, data)
 %% IOHconvert - Convert metric_result of MToP to IOHanalyzer csv format
+% The original (metric_result, problems) form has no run lengths.
+if isscalar(data) && isfield(data,'Problems')
+    problems = data.Problems;
+else
+    problems = data;
+end
 
 % Extract basic information
 num_algorithms = length(metric_result.ColumnName);
@@ -26,6 +32,25 @@ Y_reshaped = reshape(metric_result.ConvergeData.Y, [], num_gens);
 
 % Find all valid (non-NaN) entries
 valid_mask = ~isnan(Y_reshaped);
+% Curves are extended for plotting across runs. Keep every recorded point,
+% including repeated FE, and skip only the tail beyond the run's own length.
+if isscalar(data) && isfield(data,'Results') && isfield(data.Results,'CV') && ...
+        isequal(size(data.Results,1:3),[num_probs num_algorithms num_reps])
+    lengths = arrayfun(@(r) size(r.CV,2),data.Results);
+    if num_rows ~= num_probs
+        lengths = repelem(lengths,[problems.T],1,1);
+    end
+    if numel(lengths) == size(valid_mask,1)
+        for i = find(lengths(:).' < num_gens)
+            n = lengths(i);
+            % Preserve independently sampled legacy grids. Relative scores
+            % may change even where the last FE was repeated for display.
+            if n > 0 && all(X_reshaped(i,n+1:end) == X_reshaped(i,n))
+                valid_mask(i,n+1:end) = false;
+            end
+        end
+    end
+end
 
 % Pre-allocate based on total valid entries
 total_valid = sum(valid_mask(:));

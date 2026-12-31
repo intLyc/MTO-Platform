@@ -6,7 +6,7 @@ positive = @(x) isnumeric(x) && isscalar(x) && isreal(x) && isfinite(x) && x > 0
 flag = @(x) isscalar(x) && (islogical(x) || isnumeric(x) && ismember(x,[0 1]));
 addParameter(parser,'Reps',1,positive);
 addParameter(parser,'Results_Num',50,positive);
-addParameter(parser,'Global_Seed',2333,@(x) isnumeric(x) && isscalar(x) && isreal(x) && isfinite(x) && x >= 0 && x == fix(x));
+addParameter(parser,'Global_Seed',2333);
 addParameter(parser,'Par_Flag',false,flag);
 addParameter(parser,'Save_Dec',false,flag);
 addParameter(parser,'Save_Meta',true,flag);
@@ -16,23 +16,30 @@ addParameter(parser,'Overwrite',false,flag);
 varargin = mto_run_options(varargin);
 parse(parser,varargin{:});
 opt = parser.Results;
+ExperimentSeeds(opt.Global_Seed, opt.Reps);
 opt.Reps = double(opt.Reps);
 opt.Global_Seed = double(opt.Global_Seed);
 opt.Results_Num = double(opt.Results_Num);
-if opt.Global_Seed + opt.Reps - 1 > 2^32-1
-    error('MToP:SeedRange','Each seed must be between 0 and 2^32-1.');
-end
 if opt.Par_Flag && isempty(ver('parallel'))
     error('MToP:MissingParallel','Parallel Computing Toolbox is required for Parallel (Par_Flag).');
 end
 opt.Save_Name = char(opt.Save_Name);
 if ~isempty(opt.Save_Name)
-    [~,name,ext] = fileparts(opt.Save_Name);
+    [folder,name,ext] = fileparts(opt.Save_Name);
     if isempty(name) || ~strcmpi(ext,'.mat') || isfolder(opt.Save_Name)
         error('MToP:InvalidDataFile','Specify a .mat output file.');
     end
     if ~opt.Overwrite && isfile(opt.Save_Name)
         error('MToP:FileExists','File already exists: %s.',opt.Save_Name);
+    end
+    % Allow future output directories without creating them during validation.
+    while ~isempty(folder) && ~isfolder(folder)
+        if isfile(folder)
+            error('MToP:OutputFolder','A file blocks the output directory: %s.',folder);
+        end
+        parent = fileparts(folder);
+        if strcmp(parent,folder), break; end
+        folder = parent;
     end
 end
 [algorithms,al] = mto_resolve(algo,'Algorithms');

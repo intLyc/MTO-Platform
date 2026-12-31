@@ -86,13 +86,19 @@ switch operation
         end
     case 'reduce'
         validateattributes(argument, {'numeric'}, {'scalar', 'integer', 'positive', 'finite'});
-        output = reduceData(clearMetrics(input), argument, unaligned{1});
-        output = ProcessDataMeta(sources, output, 'reduce', argument, argument);
-        output = keepDecisionLayout(output, unaligned{1});
+        if longest > argument
+            output = reduceData(clearMetrics(input), argument, unaligned{1});
+            changed = layout.HistoryLengths > argument;
+            output = ProcessDataMeta(sources, output, 'reduce', argument, argument, changed);
+            output = keepDecisionLayout(output, unaligned{1});
+        else
+            output = input;
+        end
         output = ProcessDataMetrics(sources, output, 'reduce', argument);
     case 'precision'
         validateattributes(argument, {'numeric'}, {'scalar', 'integer', 'finite'});
-        output = clearMetrics(input);
+        output = input;
+        changed = false(size(input.Results));
         % Round objectives and violations only; keep decisions and times intact.
         for i = 1:numel(output.Results)
             if iscell(output.Results(i).Obj)
@@ -102,9 +108,17 @@ switch operation
                 output.Results(i).Obj = round(output.Results(i).Obj, -argument);
             end
             output.Results(i).CV = round(output.Results(i).CV, -argument);
+            changed(i) = ~isequaln(input.Results(i).Obj,output.Results(i).Obj) || ...
+                ~isequaln(input.Results(i).CV,output.Results(i).CV);
         end
-        output = ProcessDataMeta(sources, output, 'precision', argument, []);
-        output = ProcessDataMetrics(sources, output, 'precision', argument);
+        if any(changed(:))
+            output = ProcessDataMeta(sources, output, 'precision', argument, [], changed);
+            output = ProcessDataMetrics(sources, output, 'precision', argument);
+        else
+            % Preserve absolute and partial observations without resampling.
+            % Relative metrics are still invalidated by data processing.
+            output = ProcessDataMetrics(sources, input, 'reduce', Inf);
+        end
     otherwise
         error('MToP:UnknownDataOperation', 'Unknown data operation: %s.', operation);
 end

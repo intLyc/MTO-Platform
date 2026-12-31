@@ -29,7 +29,7 @@ if strcmp(options.Type, 'IOHanalyzer')
         error('MToP:MissingData', 'Provide the original experiment as Data for IOHanalyzer.');
     end
     path = mto_output_path(file, options.Overwrite);
-    writetable(IOHconvert(input, options.Data.Problems), path);
+    writetable(IOHconvert(input, options.Data), path);
 else
     if ~ismember(lower(ext), {'.csv', '.xlsx', '.tex'})
         error('MToP:ExportType', 'Specify a .tex, .xlsx or .csv output file.');
