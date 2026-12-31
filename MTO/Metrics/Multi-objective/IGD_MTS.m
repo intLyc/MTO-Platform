@@ -1,5 +1,6 @@
 function result = IGD_MTS(MTOData, varargin)
 % <Multi-task/Many-task> <Multi-objective> <None/Constrained>
+% MToP {"Base":"IGD","Normalization":"meanTaskZScore"}
 
 % Multi-task Score on IGD
 

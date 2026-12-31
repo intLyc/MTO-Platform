@@ -1,5 +1,6 @@
 function result = IGD(MTOData, varargin)
 % <Single-task/Multi-task/Many-task> <Multi-objective> <None/Constrained>
+% MToP {"Reference":"front","Calculator":"getIGD"}
 
 % Inverted Generational Distance (IGD)
 

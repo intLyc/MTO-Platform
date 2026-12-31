@@ -40,7 +40,21 @@ methods
         Algo.CR = str2double(Parameter{i}); i = i + 1;
     end
 
+    function validateRun(Algo, Prob)
+        % Initialization evaluates each individual on all tasks. Only a
+        % subsequent generation needs distinct peers for mutation.
+        if Prob.maxFE <= Prob.N * Prob.T^2, return; end
+        validateattributes(Algo.RMP, {'numeric'}, {'real','scalar','>=',0,'<=',1}, class(Algo), 'RMP');
+        if Prob.N < 2 || (Algo.RMP < 1 && Prob.N < 4)
+            error('MToP:PopulationSize', 'MFDE requires N >= 4 for within-task mutation and N >= 2 when RMP = 1.');
+        end
+        if Algo.RMP > 0 && Prob.T < 2
+            error('MToP:IncompatiblePair', 'MFDE requires another task for cross-task mutation.');
+        end
+    end
+
     function run(Algo, Prob)
+        Algo.validateRun(Prob);
         % Initialize
         population = Initialization_MF(Algo, Prob, Individual_MF);
 

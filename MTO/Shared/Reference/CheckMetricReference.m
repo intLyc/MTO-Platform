@@ -1,15 +1,21 @@
-function [id, message] = CheckMetricReference(name, refs)
+function [id, message] = CheckMetricReference(name, refs, spec)
 % With outputs, explain an unavailable metric. Without outputs, reject it.
 id = '';
 message = '';
-kind = ReferenceRequirement(name);
+if nargin < 3, spec = MetricDefinition(name); end
+kind = spec.Reference;
 if isempty(kind) || isempty(refs), return; end
-if endsWith(name,'_CMT')
+if spec.Competitive
     for p = unique([refs.Problem])
         group = refs([refs.Problem] == p);
         if numel(unique([group.M])) ~= 1
             id = 'MToP:IncompatibleMetric';
             message = sprintf('%s requires comparable objectives. %s has different task dimensions.',name,group(1).Name);
+            break;
+        end
+        if strcmp(kind,'point') && ~all(cellfun(@(x) isequal(x,group(1).HVPoint),{group.HVPoint}))
+            id = 'MToP:IncompatibleMetric';
+            message = sprintf('%s needs a common HV point across tasks of %s.',name,group(1).Name);
             break;
         end
     end

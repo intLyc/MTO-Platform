@@ -42,8 +42,12 @@ methods
         obj.CR = CR;
     end
 
-    function run(obj, Prob)
+    function validateRun(obj, Prob)
         obj.checkPopulation(Prob.N);
+    end
+
+    function run(obj, Prob)
+        obj.validateRun(Prob);
         m1 = 0; m2 = 0;
         % Initialization
         population = initializePopulations(obj, Prob, Individual);
@@ -218,26 +222,14 @@ methods (Static)
     end
 
     function values = parameterVector(values, key)
-        if (ischar(values) && isrow(values)) || isStringScalar(values)
-            text = strtrim(char(values));
-            if startsWith(text, '[') && endsWith(text, ']')
-                text = strtrim(text(2:end-1));
-            end
-            values = str2double(regexp(text, '\s*[,;]\s*|\s+', 'split'));
-        end
-        validateattributes(values, {'numeric'}, {'vector','numel',3,'real','finite'}, 'CMO_LKT', key);
+        values = NumericParameterVector(values, 3, key);
         if strcmp(key, 'CR')
             validateattributes(values, {'numeric'}, {'>=',0,'<=',1}, 'CMO_LKT', key);
         end
-        values = double(values(:).');
     end
 
     function text = vectorText(values)
-        % Keep the original GUI format unless it would round a custom value.
-        text = num2str(values);
-        if ~isequal(str2double(strsplit(text)), values)
-            text = strtrim(sprintf('%.17g ', values));
-        end
+        [~, text] = NumericParameterVector(values, 3, 'Parameter');
     end
 end
 end

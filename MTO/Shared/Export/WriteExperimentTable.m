@@ -16,8 +16,8 @@ end
 input.data = cells;
 if strcmp(highlight, 'None'), best = zeros(size(cells)); end
 input.hl = best;
-input.tableColLabels = columns(:).';
-input.tableRowLabels = rows(:).';
+input.tableColLabels = escapeLabels(columns);
+input.tableRowLabels = escapeLabels(rows);
 input.tableColumnAlignment = 'c';
 input.tableBorders = 0;
 input.dataNanString = '-';
@@ -25,8 +25,25 @@ input.booktabs = 1;
 latex = latexTable(input);
 [fid, message] = fopen(file, 'w');
 if fid < 0, error('MToP:WriteTable', 'Cannot open %s. %s', file, message); end
-cleanup = onCleanup(@() fclose(fid)); %#ok<NASGU>
+cleanup = onCleanup(@() fclose(fid));
 for i = 1:numel(latex)
     fprintf(fid, '%s\n', latex{i});
+end
+end
+
+function labels = escapeLabels(names)
+% Problem and solver names are plain text. Leave formatted scores unchanged.
+labels = reshape(cellstr(names),1,[]);
+special = '\{}_&%#$^~';
+escaped = {'\textbackslash{}','\{','\}','\_','\&','\%','\#','\$','\textasciicircum{}','\textasciitilde{}'};
+for i = 1:numel(labels)
+    label = regexprep(labels{i},'[\r\n]+',' ');
+    [mask,index] = ismember(label,special);
+    if any(mask)
+        chars = num2cell(label);
+        chars(mask) = escaped(index(mask));
+        label = [chars{:}];
+    end
+    labels{i} = label;
 end
 end

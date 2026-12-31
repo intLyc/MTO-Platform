@@ -29,13 +29,7 @@ for i = 1:numel(refs)
     tasks(i).InsideHVPoint = [];
     if ~isempty(reason) && ~isempty(r.HVPoint)
         info.Warnings{end+1} = reason;
-        % Offer a per-analysis override only for a proven impossible
-        % historical box. Keep the stored point and automatic choice intact.
-        if ~isempty(data) && any(strcmpi(r.Name,{'MOSCP','MOSCP2'})) && ...
-                isequal(r.HVPoint,[80 40]) && ~isempty(r.HVLowerBound) && ...
-                ismember(r.HVSource,{'Optimum','Archived HV_RefPoint'})
-            suggested{i} = sensorHVPoint(r.Name,data.Problems(r.Problem).D(r.Task)/3);
-        end
+        suggested{i} = LegacyHV.suggestedPoint(data,r);
     elseif strcmp(r.FrontKind,'unknown') && isempty(r.HVPoint)
         info.Warnings{end+1} = sprintf('%s T%d: %s. Supply a verified Front or HVPoint.', ...
             r.Name,r.Task,r.Source);
@@ -64,7 +58,7 @@ replace = ~cellfun(@isempty,suggested);
 if any(replace)
     rows = refs(replace);
     info.SuggestedReference = struct('Problem',{rows.Problem},'Name',{rows.Name}, ...
-        'Task',{rows.Task},'HVPoint',suggested(replace),'Source','MToP sensor default');
+        'Task',{rows.Task},'HVPoint',suggested(replace),'Source',LegacyHV.SuggestionSource);
 end
 % Pooling also requires consistent objective order and units. Only
 % dimensions and the presence of reference fronts can be checked here.

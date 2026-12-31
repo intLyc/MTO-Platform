@@ -40,6 +40,8 @@ To avoid a persistent platform path in an external project, add just the absolut
 
 For parallel runs, make the same MToP installation and benchmark data accessible to each worker. MToP temporarily adds missing paths on process workers and restores them after the job. Worker timing uses seconds per repetition and excludes pool startup. Use a process pool for native benchmarks and third-party libraries that require separate processes.
 
+`mto_validate` and `mto_run` call the [optional checks](Migration-1x.md#optional-extension-methods) supplied by a problem and solver. For a small pilot, account for the number of distinct parents, possible transfer branches and actual weight vectors. For example, MOEA/D needs at least 11 generated vectors when selecting two neighbors locally. A successful check still requires working dependencies and a valid objective.
+
 ## Run a small experiment
 
 The following example creates a new temporary directory, runs two algorithms on one two-task problem and saves a report. The small budget is for checking the workflow.
@@ -76,10 +78,10 @@ matlab -batch "mto_setup; r = mto_report('Comparison.mat','Metrics','Obj','Test'
 
 Read `Summary.json` for the metric order, cache hits, table contents, statistical results, absolute output paths and skipped plots. Nonfinite numeric values are JSON nulls. `Report.mat` contains the MATLAB variable `report` with the original numeric values. Both files describe the analysis. Save the second output separately with `mto_save` to retain populations and metric caches in a GUI-readable file.
 
-- `Tables/` contains the requested GUI-style tables. The default format is CSV.
+- `Tables/` contains the requested GUI-style tables. The default format is CSV. LaTeX exports treat row and column labels as plain text, escaping characters such as `_`, `&` and `%`. The generated table uses `booktabs` and `xcolor` with the `table` option.
 - `Statistics/` contains numeric CSVs when a test returns statistics. The Test menu defaults to `None` in tables and reports.
 - `Figures/` contains the requested plots. Reports default to no plots, hidden rendering, and PDF when plots are requested. The report records unavailable plots in `Skipped`. A direct request for an unsupported plot raises an error.
-- Errors propagate to MATLAB batch jobs. New writers create parent directories and reject existing files by default. Pass `'Overwrite',true` to replace the requested files. For an existing XLSX workbook, this replaces the entire first worksheet and keeps the other sheets. A failed job can leave individual files behind. Use a new directory for each job.
+- Errors propagate to MATLAB batch jobs. `mto_report` checks the destinations of all requested tables, statistics and available plots before writing the first file. Existing files are protected by default. Pass `'Overwrite',true` to replace the requested files. For an existing XLSX workbook, this replaces the entire first worksheet and keeps the other sheets. A later disk or rendering failure can still leave individual files behind. Use a new directory for each job.
 
 ## Existing entry points
 

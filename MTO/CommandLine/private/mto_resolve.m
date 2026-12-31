@@ -117,14 +117,16 @@ end
 
 function text = parameterText(className,def,value)
 key = def.Key;
+if startsWith(def.Type,'vector')
+    if ~isnumeric(value)
+        error('MToP:ParameterType','%s.%s requires %d numbers.',className,key,numel(def.Default));
+    end
+    [~,text] = NumericParameterVector(value,numel(def.Default),key);
+    return;
+end
 switch def.Type
-    case 'vector3'
-        if ~isnumeric(value)
-            error('MToP:ParameterType','%s.%s requires three numbers.',className,key);
-        end
-        text = CMO_LKT.vectorText(CMO_LKT.parameterVector(value,key));
     case {'operators','choice'}
-        text = mto_parameter_choice(className,def,value);
+        text = ResolveParameterChoice(className,def,value);
     case 'object'
         error('MToP:ParameterType','%s.%s requires a configured MATLAB object.',className,key);
     otherwise

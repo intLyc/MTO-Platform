@@ -1,5 +1,6 @@
 function result = IGD_AV(MTOData, varargin)
 % <Multi-task/Many-task> <Multi-objective> <None/Constrained>
+% MToP {"Base":"IGD","Aggregate":"taskMean"}
 
 % Inverted Generational Distance (IGD) - Average Value for all task
 

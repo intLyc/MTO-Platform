@@ -1,5 +1,6 @@
 function result = HV_MTS(MTOData, varargin)
 % <Multi-task/Many-task> <Multi-objective> <None/Constrained>
+% MToP {"Base":"HV","Normalization":"meanTaskZScore"}
 
 % Multi-task Score on HV
 

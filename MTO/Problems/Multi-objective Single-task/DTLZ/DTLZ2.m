@@ -57,7 +57,14 @@ methods
         Prob.Ub{1} = ones(1, Prob.D(1));
     end
 
+    function validateRun(Prob)
+        if Prob.D(1) < Prob.M(1) - 1
+            error('MToP:DecisionShape', 'DTLZ2 needs at least M-1 decision variables.');
+        end
+    end
+
     function optimum = getOptimum(Prob)
+        Prob.validateRun();
         N = 10000; M = Prob.M(1);
         optimum{1} = generateUniformPoints(N, M);
         optimum{1} = optimum{1} ./ sqrt(sum(optimum{1}.^2, 2));

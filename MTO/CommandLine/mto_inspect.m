@@ -39,45 +39,6 @@ if isfield(data,'Metrics') && isstruct(data.Metrics) && isfield(data.Metrics,'Na
         info.Metrics(k).Provenance = MetricProvenance(data,name);
     end
 end
-[sources,map,axes,changed] = mto_sources(data);
-ids = unique(map(:)).';
-info.ReplayReady = isscalar(ids);
-for k = 1:numel(ids)
-    id = ids(k);
-    subset = map == id;
-    source = sources{id};
-    % Expose the actual indices accepted by replay, even when names repeat.
-    [p,a,r] = ind2sub(info.Shape,find(subset));
-    idx = {unique(p(:)).',unique(a(:)).',unique(r(:)).'};
-    local = {};
-    if prod(cellfun(@numel,idx)) == nnz(subset)
-        local = mto_source_axes(map,axes,idx);
-    end
-    if isempty(local)
-        status = mto_replay_status(source,changed,layout.HistoryLengths(subset));
-        status.Selection = [];
-        status.Ready = false;
-        status.Reasons{end+1} = 'Select a smaller rectangular block from this source.';
-    else
-        status = mto_replay_status(source,changed,layout.HistoryLengths(subset),local);
-        status.Selection = struct('Problems',idx{1},'Algorithms',idx{2},'Reps',idx{3});
-        % Older runners may record seeds without the settings needed for replay.
-        % Report a single sequence only when all runs agree per repetition.
-        if isempty(status.Seeds)
-            recorded = reshape(seeds(idx{:}),[],numel(idx{3}));
-            if all(isfinite(recorded),'all') && all(recorded == recorded(1,:),'all')
-                status.Seeds = recorded(1,:);
-            end
-        end
-    end
-    status.Index = id;
-    status.Records = nnz(subset);
-    status.PlatformVersion = '';
-    if isstruct(source) && isfield(source,'Meta') && isstruct(source.Meta) && ...
-            isscalar(source.Meta) && isfield(source.Meta,'PlatformVersion')
-        status.PlatformVersion = source.Meta.PlatformVersion;
-    end
-    info.Sources(k) = status;
-    info.ReplayReady = info.ReplayReady && status.Ready;
-end
+info.Sources = InspectExperimentSources(data,layout.HistoryLengths,seeds);
+info.ReplayReady = isscalar(info.Sources) && info.Sources.Ready;
 end

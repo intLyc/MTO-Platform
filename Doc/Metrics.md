@@ -6,6 +6,8 @@
 
 `Run_Time` appears in both tables and also carries the `Many-objective` label. Each metric counts once in the total. `Reps` displays the repetition count and has no metric entry.
 
+[Adding a metric](#adding-a-metric)
+
 ## Contents
 
 | Category | Metrics |
@@ -425,3 +427,27 @@ The [HV implementation](../MTO/Metrics/Multi-objective/Utils/getHV.m) computes e
 </table>
 
 [↑ Contents](#contents)
+
+## Adding a metric
+
+Keep the function name and the second-line catalog tags. For a standard per-run metric these are enough. Report `IsRelative` on the result so data processing can distinguish absolute measurements from scores that depend on the comparison group.
+
+When the calculation requires more information, put one optional JSON object on the third line. For example, [IGD_AV](../MTO/Metrics/Multi-objective/IGD_AV.m) takes the mean of per-task IGD values.
+
+```matlab
+function result = IGD_AV(MTOData, varargin)
+% <Multi-task/Many-task> <Multi-objective> <None/Constrained>
+% MToP {"Base":"IGD","Aggregate":"taskMean"}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `Reference` | Use `front` for a known Pareto front, `point` for a fixed HV point, or `pooled` for a comparison built from final fronts. Omit for ordinary scalar metrics. |
+| `Competitive` | Set to `true` when one front combines the tasks of a problem. Pass the same flag to `ComputeParetoMetric`. The tasks must have equal objective counts and, for a fixed point, the same point. |
+| `Base` | Name of a metric read through `ReadMetricResult`. Derived metrics inherit its reference and calculator settings. |
+| `Aggregate` | Use `repetitions` to recompute a summary when the run set changes. Use `taskMean` for an arithmetic task average of a base metric. |
+| `Input` | The default is `Results`. Use `RunTimes` for a timing measure that survives objective rounding. |
+| `History` | Set to `true` when a scalar metric can recover a missing convergence curve from the archived history. |
+| `Calculator`, `Normalization`, `SampleFrom` | Optional source names for checksums and the first objective count that uses random sampling. |
+
+Use `[spec,dependencies] = MetricDefinition(name)` to inspect the declaration and the chain of bases in evaluation order. The [reader](../MTO/Metrics/Utils/MetricDefinition.m) reads installed source headers without running metric code.

@@ -50,8 +50,15 @@ parse(parser,varargin{:});
 opt = parser.Results;
 validateattributes(opt.N,{'numeric'},{'positive','integer','finite','scalar'});
 validateattributes(opt.maxFE,{'numeric'},{'positive','integer','finite','scalar'});
-for f = reshape(cellstr(opt.InputFiles),1,[])
-    if ~isfile(f{1}), error('MToP:MissingFile','Missing application input: %s.',f{1}); end
+% Bind relative inputs to the application folder before another caller
+% changes the working directory. Metadata still stores only name and digest.
+opt.InputFiles = cellstr(opt.InputFiles);
+for i = 1:numel(opt.InputFiles)
+    file = opt.InputFiles{i};
+    if ~isfile(file), error('MToP:MissingFile','Missing application input: %s.',file); end
+    [ok,info] = fileattrib(file);
+    if ~ok || ~isscalar(info), error('MToP:MissingFile','Cannot resolve application input: %s.',file); end
+    opt.InputFiles{i} = info.Name;
 end
 tasks = source(:).';
 fields = {'M','Constraint','Optimum','Vectorized'};

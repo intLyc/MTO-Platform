@@ -175,6 +175,7 @@ switch (index)
         task_id = 2;
         Tasks(2).Fnc = @(x)get_func(x, fnc, index, task_id);
 end
+[Tasks.RequiredMex] = deal('cec14_func');
 end
 
 function [Obj, Con] = get_func(x, fnc, index, task_id)

@@ -1,5 +1,6 @@
 function result = IGD_CMT(MTOData, varargin)
 % <Multi-task/Many-task> <Multi-objective> <Competitive>
+% MToP {"Competitive":true,"Reference":"front","Calculator":"getIGD"}
 
 % Competitive IGD of All Tasks
 

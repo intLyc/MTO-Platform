@@ -18,24 +18,20 @@ report.Mex = BenchmarkMexInfo();
 for entry = report.Mex
     if ~isempty(entry.Error), report.Warnings{end+1} = entry.Error; end
 end
-names = {};
-for folder = strsplit(genpath(root),pathsep)
-    if isempty(folder{1}), continue; end
-    files = dir(fullfile(folder{1},'*.m'));
-    names = [names,{files.name}]; %#ok<AGROW>
+% A host application may shadow a public operator even when the platform
+% contains a single copy. genpath excludes private implementations.
+folders = strsplit(genpath(root),pathsep);
+names = repmat({{}},size(folders));
+for k = 1:numel(folders)
+    if isempty(folders{k}), continue; end
+    files = dir(fullfile(folders{k},'*.m'));
+    names{k} = {files(~[files.isdir]).name};
 end
-[uniqueNames,~,index] = unique(names);
-duplicates = uniqueNames(accumarray(index(:),1)>1);
-duplicates = setdiff(duplicates,{'Contents.m'});
-% Include common entry points and externally shadowed catalog classes.
-check = {'mto','MTO_CMD','Problem','Algorithm','ReadMetricResult','CEDA_trans'};
-for kind = {'Algorithms','Problems','Metrics'}
-    items = mto_list(kind{1});
-    check = [check,{items.Name}]; %#ok<AGROW>
-end
+check = setdiff([names{:}],{'Contents.m'});
 report.Conflicts = struct('Name',{},'Active',{},'Files',{},'Identical',{});
-for key = unique([check,erase(duplicates,'.m')])
-    name = key{1};
+for k = 1:numel(check)
+    [~,name] = fileparts(check{k});
+    if ~isvarname(name), continue; end
     found = which(name,'-all');
     if numel(found) < 2, continue; end
     hashes = cellfun(@MToPFileDigest,found,'UniformOutput',false);

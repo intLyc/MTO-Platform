@@ -21,7 +21,16 @@ if numel(varargin) > 1 && ~isempty(varargin{2})
 else
     refs = ResolveMTOReference(data);
 end
-CheckMetricReference(name,refs);
+spec = MetricDefinition(name);
+CheckMetricReference(name,refs,spec);
+usesPoint = strcmp(spec.Reference,'point');
+if usesPoint
+    points = {refs.HVPoint};
+    if competitive
+        [~,first] = unique([refs.Problem],'stable');
+        points = points(first);
+    end
+end
 frontsForPlot = MetricReferenceRows(refs,competitive);
 if parallel
     workerPaths = ParallelMTOPath(); %#ok<NASGU>
@@ -40,8 +49,8 @@ for p = 1:numel(data.Problems)
     for group = 1:numel(groups)
         tasks = groups{group};
         reference = frontsForPlot{row};
-        if strcmp(name,'HV_RefPoint')
-            reference = refs(row).HVPoint;
+        if usesPoint
+            reference = points{row};
         elseif isempty(name) && isfield(problem,'Optimum')
             reference = vertcat(problem.Optimum{tasks});
             if competitive, reference = NondominatedMetricFront(reference); end

@@ -15,31 +15,16 @@ methods
     end
 
     function setTasks(Prob)
-        Prob.T = 29 * 3;
-        Prob.D = zeros(1, 29 * 3);
-        Prob.D(1:29) = 10;
-        Prob.D(30:58) = 30;
-        Prob.D(59:87) = 50;
-        for i = 1:Prob.T / 3
-            Task = benchmark_CEC17_SO(i, 10);
-            Prob.Fnc{i} = Task.Fnc;
-            Prob.Lb{i} = Task.Lb;
-            Prob.Ub{i} = Task.Ub;
+        % Keep the original function order within each dimension.
+        tasks = cell(1, 29 * 3);
+        k = 0;
+        for dim = [10, 30, 50]
+            for index = 1:29
+                k = k + 1;
+                tasks{k} = benchmark_CEC17_SO(index, dim);
+            end
         end
-        for i = Prob.T / 3 + 1:Prob.T / 3 * 2
-            j = i - Prob.T / 3;
-            Task = benchmark_CEC17_SO(j, 30);
-            Prob.Fnc{i} = Task.Fnc;
-            Prob.Lb{i} = Task.Lb;
-            Prob.Ub{i} = Task.Ub;
-        end
-        for i = Prob.T / 3 * 2 + 1:Prob.T
-            j = i - Prob.T / 3 * 2;
-            Task = benchmark_CEC17_SO(j, 50);
-            Prob.Fnc{i} = Task.Fnc;
-            Prob.Lb{i} = Task.Lb;
-            Prob.Ub{i} = Task.Ub;
-        end
+        assignBenchmarkTasks(Prob, [tasks{:}]);
     end
 end
 end

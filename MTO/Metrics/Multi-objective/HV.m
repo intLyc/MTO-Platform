@@ -1,5 +1,6 @@
 function result = HV(MTOData, varargin)
 % <Single-task/Multi-task/Many-task> <Multi-objective> <None/Constrained>
+% MToP {"Reference":"pooled","Calculator":"getHV","Normalization":"preparePooledHV","SampleFrom":5}
 
 % Hypervolume (HV)
 

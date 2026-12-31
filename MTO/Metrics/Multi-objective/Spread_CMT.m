@@ -1,5 +1,6 @@
 function result = Spread_CMT(MTOData, varargin)
 % <Multi-task/Many-task> <Multi-objective> <Competitive>
+% MToP {"Competitive":true,"Reference":"pooled"}
 
 % Competitive Spread of All Tasks
 

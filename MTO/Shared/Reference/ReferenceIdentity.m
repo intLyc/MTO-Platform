@@ -4,8 +4,9 @@ function key = ReferenceIdentity(refs, name)
 key = '';
 if isempty(refs) || ~usejava('jvm'), return; end
 hash = java.security.MessageDigest.getInstance('SHA-256');
+point = strcmp(ReferenceRequirement(name),'point');
 for r = refs
-    if strcmp(name,'HV_RefPoint'), x = r.HVPoint; else, x = r.Front; end
+    if point, x = r.HVPoint; else, x = r.Front; end
     header = [r.Problem,r.Task,size(x,1),size(x,2)];
     hash.update(typecast(double(header),'int8'));
     if ~isempty(x), hash.update(typecast(double(x(:)),'int8')); end

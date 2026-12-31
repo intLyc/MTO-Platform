@@ -8,8 +8,8 @@ lines = {sprintf('Problems %d   |   Algorithms %d   |   Runs %d', ...
 % must not prevent the viewer from showing the values that are present.
 sources = [];
 try
-    info = mto_inspect(data);
-    sources = info.Sources;
+    layout = ValidateMTOData(data);
+    sources = InspectExperimentSources(data,layout.HistoryLengths,seeds);
 catch
     % Some old files have no names or usable reference descriptors.
 end
@@ -89,7 +89,7 @@ if ~isempty(s.Reasons)
     line = {['Replay   ' s.Reasons{1}]};
 elseif ~isempty(s.RequiredApplications)
     line = {['Replay   Requires application: ' strjoin(s.RequiredApplications,', ')]};
-elseif ~isempty(s.EnvironmentDifferences)
+elseif ~isempty(s.Warnings)
     line = {'Replay   Ready with environment differences'};
 elseif s.Ready
     line = {'Replay   Ready'};

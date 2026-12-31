@@ -16,16 +16,17 @@ end
 if hasPlot(result,field), return; end
 name = result.Name;
 pareto = strcmp(field,'ParetoData');
-multi = ~isempty(ReferenceRequirement(name));
-derived = ~isempty(MetricDependency(name));
+spec = MetricDefinition(name);
+multi = ~isempty(spec.Reference);
+derived = ~isempty(spec.Base);
 % A historical name alone must never dispatch an arbitrary function.
 if (pareto && (~multi || derived)) || ...
-        (~multi && ~derived && ~ismember(name,{'Obj','Obj_AV','Obj_CMT','Obj_Neg','CV'}))
+        (~multi && ~derived && ~spec.History)
     reason = sprintf('%s has no saved %s plot or built-in calculation for it.',name,kind);
     return;
 end
-if startsWith(name,'HV') && any([data.Problems.M] >= 5)
-    reason = ['Cannot verify the original Monte Carlo HV samples. ' ...
+if any([data.Problems.M] >= spec.SampleFrom)
+    reason = ['Cannot verify the original Monte Carlo samples. ' ...
         'Recalculate the metric separately to plot a new estimate.'];
     return;
 end
@@ -39,7 +40,13 @@ try
             data.Results(k).Obj = cellfun(@(v)v(end,:,:),data.Results(k).Obj,'UniformOutput',false);
         end
     end
-    fresh = mto_metric(data,name,'Reference',override,'Parallel',parallel,'UseCache',false);
+    ValidateMTOData(data);
+    options.Reference = override;
+    options.Parallel = parallel;
+    options.UseCache = false;
+    options.ForceRecompute = false;
+    options.Verbose = false;
+    fresh = ComputeExperimentMetrics(data,name,options);
     if ~isequal(string(result.RowName(:)),string(fresh.RowName(:))) || ...
             ~isequal(string(result.ColumnName(:)),string(fresh.ColumnName(:))) || ...
             (isfield(result,'Metric') && ~strcmp(result.Metric,fresh.Metric)) || ...

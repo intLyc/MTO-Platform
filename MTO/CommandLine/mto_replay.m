@@ -16,23 +16,13 @@ arguments
 end
 session = mto_session(); %#ok<NASGU>
 [data,layout] = mto_read_input(input);
-[sources,map,axes,changed] = mto_sources(data);
 idx = {mto_indices(options.Problems,{data.Problems.Name}),...
     mto_indices(options.Algorithms,{data.Algorithms.Name}),1:data.Reps};
 if ~isempty(options.Reps)
     validateattributes(options.Reps,{'numeric'},{'vector','positive','integer','<=',data.Reps});
     idx{3} = mto_indices(options.Reps,cell(1,data.Reps));
 end
-ids = unique(map(idx{:}));
-if numel(ids) ~= 1
-    error('MToP:MixedSources','Select a rectangular block from one source. See mto_inspect.');
-end
-source = sources{ids};
-local = mto_source_axes(map,axes,idx);
-if isempty(local)
-    error('MToP:MixedSources','Source coordinates are not rectangular. Select a smaller block.');
-end
-status = mto_replay_status(source,changed,layout.HistoryLengths(idx{:}),local);
+[source,local,status] = SelectReplaySource(data,layout.HistoryLengths,idx);
 if ~isempty(status.Reasons)
     error('MToP:ReplayUnavailable','%s',strjoin(status.Reasons,' '));
 end
@@ -64,7 +54,8 @@ if ~isfield(reference,'Dec') && e.SaveDec && isfield(data.Meta,'PartialDec')
     if all([saved.Position]>0), [reference.Dec] = saved.Value; end
 end
 result.EnvironmentDifferences = status.EnvironmentDifferences;
-result.SourceIndex = ids;
+result.Warnings = status.Warnings;
+result.SourceIndex = status.Index;
 result.Seeds = seeds;
 result.Records = numel(reference);
 result.Tolerance = options.Tolerance;
@@ -152,10 +143,12 @@ for i = 1:numel(entries)
         spec{i} = problem;
         continue;
     end
-    params = mto_replay_parameters(item);
-    if strcmp(item.Class,'PKACP') && isfield(item,'TaskParameters') && ~isempty(item.TaskParameters)
-        % The task cache is generated independently of the optimization seed.
-        problem = PKACP(item.Name,item.TaskParameters);
+    params = ReplayParameters(item);
+    if isfield(item,'TaskParameters') && ~isempty(item.TaskParameters)
+        % Resolve only installed, tagged problems before giving a constructor
+        % the numeric instance stored separately from its run settings.
+        catalog = mto_list('Problems');
+        [~,problem] = mto_catalog_entry(item.Class,'Problems',catalog,item.Name,item.TaskParameters);
         problem.setParameter({item.Parameters.Value});
         spec{i} = problem;
     else

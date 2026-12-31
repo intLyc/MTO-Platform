@@ -49,33 +49,33 @@ budget = 0;
 bytes = 0;
 for j = 1:numel(problems)
     p = problems{j};
-    native = BenchmarkMexInfo(class(p));
-    if ~isempty(native) && ~isempty(native.Error)
-        error('MToP:BenchmarkMex','%s',native.Error);
+    if isa(p,'Problem')
+        for native = BenchmarkMexInfo(p)
+            if ~isempty(native.Error), error('MToP:BenchmarkMex','%s',native.Error); end
+        end
     end
     validateattributes(p.N,{'numeric'},{'positive','integer','finite','scalar'});
     validateattributes(p.maxFE,{'numeric'},{'positive','integer','finite','scalar'});
     if any(p.M == 1) && any(p.M > 1)
         error('MToP:MixedObjectives','Use separate problems for single- and multi-objective tasks.');
     end
+    if ismethod(p,'validateRun'), p.validateRun(); end
     objective = 'Single-objective';
     if max(p.M) > 1, objective = 'Multi-objective'; end
     for k = 1:numel(algorithms)
         a = algorithms{k};
+        if ~isempty(al{k})
+            labels = strsplit(strjoin(al{k},'/'),'/');
+            if ~ismember(objective,labels) || (p.T == 1 && ~ismember('Single-task',labels)) || ...
+                    xor(ismember('Stream',labels),isprop(p,'TaskBudget') || any(strcmp(pl{j},'Stream')))
+                error('MToP:IncompatiblePair','%s and %s have incompatible task or objective types.',a.Name,p.Name);
+            end
+        end
+        % An extension can validate the pair without a central registration.
+        if ismethod(a,'validateRun'), a.validateRun(p); end
         if isempty(al{k})
             warnings{end+1} = sprintf('No catalog labels for %s. Check compatibility.',class(a));
             continue;
-        end
-        labels = strsplit(strjoin(al{k},'/'),'/');
-        if ~ismember(objective,labels) || (p.T == 1 && ~ismember('Single-task',labels)) || ...
-                xor(ismember('Stream',labels),isprop(p,'TaskBudget') || any(strcmp(pl{j},'Stream')))
-            error('MToP:IncompatiblePair','%s and %s have incompatible task or objective types.',a.Name,p.Name);
-        end
-        if isa(a,'DE') && p.N < 4
-            error('MToP:PopulationSize','DE requires at least four individuals per task.');
-        end
-        if isa(a,'CMO_LKT')
-            a.checkPopulation(p.N);
         end
         constrained = any(strcmp(pl{j},'Constrained')) || ...
             isa(p,'FunctionProblem') && p.Constrained;

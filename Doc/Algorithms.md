@@ -4178,7 +4178,7 @@ Use `mto_list('Algorithms')` to query the installed catalog. The source links sh
 </tr>
 <tr>
 <td>2009</td>
-<td><a href="../MTO/Algorithms/Multi-objective%20Single-task/Decomposition/MOEA-D-DE/MOEA_D_DE.m"><code>MOEA_D_DE</code></a> (TEVC)</td>
+<td><a href="../MTO/Algorithms/Multi-objective%20Single-task/Decomposition/MOEA-D/MOEA_D_DE.m"><code>MOEA_D_DE</code></a> (TEVC)</td>
 <td>Decomposition</td>
 <td>Single-task · unconstrained / constrained</td>
 <td>MOEA/D with differential evolution.</td>

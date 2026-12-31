@@ -9,19 +9,20 @@ if isempty(pool) || isa(pool,'parallel.ThreadPool'), return; end
 root = fileparts(fileparts(fileparts(mfilename('fullpath'))));
 % Each worker saves its own path. parfevalOnAll also works on pools that
 % disable SPMD, including the process pools used for parfor-only jobs.
-previous = parallel.pool.Constant(@() prepareWorker(root));
+platformPath = genpath(root);
+previous = parallel.pool.Constant(@() prepareWorker(root,platformPath));
 task = parfevalOnAll(pool,@(saved) ~isempty(saved.Value),1,previous);
 if any(fetchOutputs(task))
     cleanup = onCleanup(@() restoreWorkers(pool,previous));
 end
 end
 
-function previous = prepareWorker(root)
+function previous = prepareWorker(root,platformPath)
 previous = '';
-folder = fullfile(root,'Shared','Experiment');
-if isfolder(folder) && ~contains([pathsep path pathsep],[pathsep folder pathsep])
+% A long-lived pool may have only the folders present before an upgrade.
+if isfolder(root) && ~startsWith(path,platformPath)
     previous = path;
-    addpath(genpath(root));
+    addpath(platformPath,'-begin');
 end
 end
 

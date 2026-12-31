@@ -1,5 +1,6 @@
 function result = Run_Time(MTOData, varargin)
 % <Single-task/Multi-task/Many-task> <Single-objective/Multi-objective/Many-objective> <None/Constrained/Competitive>
+% MToP {"Input":"RunTimes"}
 
 % Run Time
 

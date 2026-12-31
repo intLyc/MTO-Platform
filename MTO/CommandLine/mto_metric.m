@@ -11,7 +11,8 @@ function [result, data, cached] = mto_metric(data, names, options)
 %   UseCache=false ignores saved metrics and leaves the input cache intact.
 %   ForceRecompute=true refreshes requested entries. Both modes start with
 %   an empty working cache so derived metrics cannot read stale base values.
-%   Within a batch, request base metrics before their derivatives for reuse.
+%   A v2 batch evaluates requested bases first and preserves output order.
+%   Refreshing a base invalidates dependent tables and partial measurements.
 %   Reference is a per-analysis override. It bypasses stored scores and
 %   leaves the returned dataset unchanged. See mto_reference.
 
@@ -26,5 +27,5 @@ arguments
 end
 session = mto_session('path'); %#ok<NASGU>
 ValidateMTOData(data);
-[result, data, cached] = mto_compute_metrics(data, names, options);
+[result, data, cached] = ComputeExperimentMetrics(data, names, options);
 end

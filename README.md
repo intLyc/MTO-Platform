@@ -55,6 +55,8 @@ disp(check.Matched);
 
 [**[Command-Line API]**](./Doc/Command-Line.md) — Run experiments, process MAT files and generate GUI-style reports from MATLAB or a batch job.
 
+[**[Code organization and migration]**](./Doc/Migration-1x.md#where-code-lives) — Find shared operators, private helpers and the code behind experiments, archives and replay.
+
 [**[Algorithms]**](./Doc/Algorithms.md)
 : Algorithms by objective and task type, with years, venues, source links, and inline BibTeX.
 

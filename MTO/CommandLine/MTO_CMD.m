@@ -12,6 +12,9 @@ function MTOData = MTO_CMD(AlgoCell, ProbCell, varargin)
 %   record metadata by default. Use 'SaveMeta',false to omit it.
 
 fprintf('** MToP Command-Line Runner\n');
+% Direct legacy calls can also start with a path saved by an earlier
+% release. Keep the legacy RNG and working-directory behavior.
+session = mto_session('path'); %#ok<NASGU>
 
 % Keep legacy parser keys so existing abbreviations remain unambiguous.
 % Always draw the default seed, including when the caller supplies one.

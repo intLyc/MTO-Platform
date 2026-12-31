@@ -53,7 +53,7 @@ switch operation
                     masks{j} = masks{j}(sub{:});
                 end
             end
-            if numel(parts) == 1
+            if isscalar(parts)
                 blocks{k} = parts{1};
             else
                 % Only histories that share an output block need alignment.
@@ -112,6 +112,9 @@ switch operation
                 ~isequaln(input.Results(i).CV,output.Results(i).CV);
         end
         if any(changed(:))
+            % In a legacy file the cached metric may be the only evidence
+            % for an HV point or a known front. Keep it before refreshing.
+            output = completeReferences(output,sources);
             output = ProcessDataMeta(sources, output, 'precision', argument, [], changed);
             output = ProcessDataMetrics(sources, output, 'precision', argument, changed);
         else
@@ -254,13 +257,7 @@ switch dimension
 end
 if dimension ~= 1, data = completeReferences(data,inputs); end
 data = ProcessDataMeta(inputs, data, 'merge', dimension, count);
-if any(cellfun(@hasMixedSensorHV,inputs)) || (dimension ~= 1 && ~isempty(sensorIndices(data)))
-    [masks,current] = cellfun(@sensorHistory,inputs,'UniformOutput',false);
-    mask = cat(dimension,masks{:});
-    % Missing settings are not evidence of a corrected reference.
-    if dimension ~= 1, mask = mask & any(cat(2,current{:}),2); end
-    data = setSensorHistory(data,mask);
-end
+data = LegacyHV.afterMerge(data,inputs,dimension);
 if mixed, data.Meta.PartialDec = cat(dimension, decisions{:}); end
 data = keepDecisionLayout(data, cat(dimension, unaligned{:}));
 % A legacy metric may have an independently sampled history.
@@ -270,8 +267,8 @@ ValidateMTOData(data);
 end
 
 function data = completeReferences(data,inputs)
-% Only matched problems reach here. Keep the first descriptor and fill
-% missing task references without borrowing another file's function handles.
+% Fill missing references from aligned sources before caches are replaced.
+% Never borrow a function handle from another experiment.
 if ~isfield(data.Problems,'M') || ~any([data.Problems.M] > 1), return; end
 try
     base = ResolveMTOReference(struct('Problems',data.Problems));
@@ -300,6 +297,9 @@ for j = 1:numel(inputs)
         if ~isfield(data.Problems,'Optimum') || isempty(data.Problems(p).Optimum)
             data.Problems(p).Optimum = cell(1,data.Problems(p).T);
         end
+        % Preserve non-cell legacy descriptors. The override below can
+        % carry an independently verified value without changing the field.
+        if ~iscell(data.Problems(p).Optimum), continue; end
         if strcmp(r.FrontKind,'known') && size(r.Front,1) > 1
             data.Problems(p).Optimum{r.Task} = r.Front;
         else
@@ -317,13 +317,6 @@ for p = unique([tasks(~missing).Problem])
     extra = TaskReferenceOverrides(tasks(rows),readTaskReferences(original,''));
     if ~isempty(extra), data.Problems(p).ReferenceOverride = extra; end
 end
-end
-
-function indices = sensorIndices(data)
-indices = [];
-if ~isfield(data.Problems,'Name'), return; end
-names = {data.Problems.Name};
-indices = find(strcmpi(names,'MOSCP') | strcmpi(names,'MOSCP2'));
 end
 
 function data = recoverArchivedPoints(data)
@@ -347,18 +340,6 @@ for r = refs(recovered)
     if iscell(values) && (numel(values)<r.Task || isempty(values{r.Task}))
         data.Problems(r.Problem).Optimum{r.Task} = r.HVPoint;
     end
-end
-end
-
-function [mask,current] = sensorHistory(data)
-% A previously split or merged source need not carry its original Problems.
-mask = false(size(data.Results));
-current = false(numel(data.Problems),1);
-if hasMixedSensorHV(data), mask = data.Meta.LegacySensorHV; end
-for p = 1:numel(data.Problems)
-    [points, legacy] = sensorMergePoints(data.Problems(p));
-    current(p) = ~isempty(points) && ~legacy;
-    if legacy, mask(p,:,:) = true; end
 end
 end
 

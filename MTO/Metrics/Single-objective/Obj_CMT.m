@@ -1,5 +1,6 @@
 function result = Obj_CMT(MTOData, varargin)
 % <Multi-task/Many-task> <Single-objective> <Competitive>
+% MToP {"History":true}
 
 % Minimum Objective Value of All Tasks (for Competitive Multitasking Optimization)
 

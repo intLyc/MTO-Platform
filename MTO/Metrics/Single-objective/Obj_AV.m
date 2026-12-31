@@ -1,5 +1,6 @@
 function result = Obj_AV(MTOData, varargin)
 % <Multi-task/Many-task> <Single-objective> <None/Constrained>
+% MToP {"History":true}
 
 % Objective - Average Value for all task
 

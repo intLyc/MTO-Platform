@@ -1,5 +1,10 @@
 function [names, years, entries] = ReadPlatformCatalog(root, required, excluded, singleFile)
 % Scan the same second-line labels for the GUI and the command line.
+if nargin < 2
+    required = {{'Single-task','Multi-task','Many-task'}, ...
+        {'Single-objective','Multi-objective','Many-objective'}};
+end
+if nargin < 3, excluded = {}; end
 names = {};
 years = containers.Map('KeyType', 'char', 'ValueType', 'char');
 entries = struct('Name', {}, 'DisplayName', {}, 'Year', {}, 'Labels', {}, 'File', {});

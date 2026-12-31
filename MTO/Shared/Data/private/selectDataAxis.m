@@ -13,7 +13,5 @@ switch dimension
     case 3, data.Reps = numel(index);
 end
 data = ProcessDataMeta({input},data,'split',dimension,index);
-if hasMixedSensorHV(input)
-    data = setSensorHistory(data,input.Meta.LegacySensorHV(indices{:}));
-end
+data = LegacyHV.afterSplit(data,input,indices);
 end

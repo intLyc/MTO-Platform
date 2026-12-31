@@ -46,7 +46,7 @@ end
 catalog = mto_list('Metrics');
 for k = 1:numel(names)
     if strcmpi(names{k},'Reps'), names{k} = 'Reps'; continue; end
-    [name,entry] = mto_metric_name(catalog,names{k},struct());
+    [name,entry] = ResolveMetricName(catalog,names{k},struct());
     names{k} = name;
     labels = strsplit(strjoin(entry.Labels,'/'),'/');
     for j = 1:numel(problems)

@@ -26,7 +26,14 @@ methods
         Algo.CR = str2double(Parameter{i}); i = i + 1;
     end
 
+    function validateRun(~, Prob)
+        if Prob.N < 4
+            error('MToP:PopulationSize', 'DE requires at least four individuals per task.');
+        end
+    end
+
     function run(Algo, Prob)
+        Algo.validateRun(Prob);
         population = initializePopulations(Algo, Prob, Individual);
         runPairwiseDE(Algo, Prob, population);
     end

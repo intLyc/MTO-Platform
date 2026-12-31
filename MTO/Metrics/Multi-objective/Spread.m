@@ -1,5 +1,6 @@
 function result = Spread(MTOData, varargin)
 % <Single-task/Multi-task/Many-task> <Multi-objective> <None/Constrained>
+% MToP {"Reference":"pooled"}
 
 % Spread
 

@@ -1,5 +1,6 @@
 function result = IGDp(MTOData, varargin)
 % <Single-task/Multi-task/Many-task> <Multi-objective> <None/Constrained>
+% MToP {"Reference":"front","Calculator":"getIGDp"}
 
 % Inverted Generational Distance Plus (IGD+)
 

@@ -52,13 +52,13 @@ methods
         Algo.MuM = str2double(Parameter{i}); i = i + 1;
     end
 
-    function run(Algo, Prob)
-        % Initialize
-        for t = 1:Prob.T
-            % Generate the weight vectors
-            [W{t}, N{t}] = generateUniformPoints(Prob.N, Prob.M(t));
-            DT{t} = ceil(N{t} / 10);
+    function [W, N, DT] = validateRun(~, Prob)
+        [W, N, DT] = moeadWeights(Prob, true);
+    end
 
+    function run(Algo, Prob)
+        [W, N, DT] = Algo.validateRun(Prob);
+        for t = 1:Prob.T
             % Detect the neighbours of each solution
             B{t} = pdist2(W{t}, W{t});
             [~, B{t}] = sort(B{t}, 2);

@@ -56,10 +56,12 @@ function [W, N] = generateUniformPoints(N, M, method)
 if nargin < 3
     method = 'NBI';
 end
+validateattributes(N, {'numeric'}, {'scalar','positive','finite','real'}, mfilename, 'N');
 [W, N] = feval(method, N, M);
 end
 
 function [W, N] = NBI(N, M)
+validateattributes(M, {'numeric'}, {'scalar','integer','>=',2}, 'generateUniformPoints', 'M');
 H1 = 1;
 while nchoosek(H1 + M, M - 1) <= N
     H1 = H1 + 1;
@@ -82,10 +84,12 @@ N = size(W, 1);
 end
 
 function [W, N] = ILD(N, M)
+validateattributes(M, {'numeric'}, {'scalar','integer','>=',2}, 'generateUniformPoints', 'M');
 I = M * eye(M);
 W = zeros(1, M);
 edgeW = W;
-while size(W) < N
+% Produce a nonzero first layer even when N is no larger than M.
+while size(W, 1) < max(2, N)
     edgeW = repmat(edgeW, M, 1) + repelem(I, size(edgeW, 1), 1);
     edgeW = unique(edgeW, 'rows');
     edgeW(min(edgeW, [], 2) ~= 0, :) = [];
@@ -106,8 +110,10 @@ end
 
 function [W, N] = grid(N, M)
 gap = linspace(0, 1, ceil(N^(1 / M)));
-eval(sprintf('[%s]=ndgrid(gap);', sprintf('c%d,', 1:M)))
-eval(sprintf('W=[%s];', sprintf('c%d(:),', 1:M)))
+coordinates = cell(1, M);
+[coordinates{:}] = ndgrid(gap);
+columns = cellfun(@(x) x(:), coordinates, 'UniformOutput', false);
+W = [columns{:}];
 N = size(W, 1);
 end
 

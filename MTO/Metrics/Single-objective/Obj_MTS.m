@@ -1,5 +1,6 @@
 function result = Obj_MTS(MTOData, varargin)
 % <Multi-task/Many-task> <Single-objective> <None/Constrained>
+% MToP {"Base":"Obj"}
 
 %  Objective - Multi-task Score
 

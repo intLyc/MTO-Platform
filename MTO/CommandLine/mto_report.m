@@ -82,12 +82,12 @@ if grouped
         ids = report.ProblemIndices{i};
         subset = ProcessMTOData(data,'selectproblems',ids);
         localRefs = selectProblemReferences(refs,ids);
-        [results{i},~,report.CacheHits(i),stamp] = mto_compute_metrics(subset,metrics{i},options,localRefs);
+        [results{i},~,report.CacheHits(i),stamp] = ComputeExperimentMetrics(subset,metrics{i},options,localRefs);
         stamps{i} = stamp{1};
         if ~isempty(plots), plotData{i} = subset; end
     end
 else
-    [results, data, report.CacheHits, stamps] = mto_compute_metrics(data,metrics,options,refs);
+    [results, data, report.CacheHits, stamps] = ComputeExperimentMetrics(data,metrics,options,refs);
 end
 report.Metrics = cellfun(@(r) r.Name, results, 'UniformOutput', false);
 if numel(unique(report.Metrics)) ~= numel(results)
@@ -97,8 +97,13 @@ report.Reps = data.Reps;
 if any(~cellfun(@isempty,stamps))
     report.MetricProvenance = stamps;
 end
+% Plan all requested files before writing the first table. An unavailable
+% plot should be skipped even when an older file has the same name.
 report.Files = {};
 report.Skipped = {};
+tableFiles = cell(numel(results),numel(formats));
+statFiles = cell(size(results));
+figureFiles = cell(numel(results),numel(plots));
 for i = 1:numel(results)
     R = results{i};
     T = mto_table(R, 'Show', options.Show, 'Format', options.Format, ...
@@ -106,12 +111,10 @@ for i = 1:numel(results)
     report.Tables(i) = T;
     for j = 1:numel(formats)
         path = fullfile(folder, 'Tables', [R.Name '.' formats{j}]);
-        report.Files{end+1} = mto_export(T, path, 'Overwrite', options.Overwrite);
+        tableFiles{i,j} = mto_output_path(path,options.Overwrite);
     end
     if ~isempty(T.Statistics)
-        path = mto_output_path(fullfile(folder, 'Statistics', [R.Name '.csv']), options.Overwrite);
-        writeStatistics(T, path);
-        report.Files{end+1} = path;
+        statFiles{i} = mto_output_path(fullfile(folder, 'Statistics', [R.Name '.csv']), options.Overwrite);
     end
     for j = 1:numel(plots)
         kind = plots{j};
@@ -128,7 +131,28 @@ for i = 1:numel(results)
         end
         targets = cellfun(@(ext) fullfile(folder,'Figures',[R.Name '-' kind '.' ext]), ...
             extensions, 'UniformOutput', false);
-        [figs, files] = mto_plot(R, kind, 'Mode', mode, 'Split', options.Split, ...
+        rows = 1;
+        if options.Split, rows = 1:size(R.TableData,1); end
+        mto_figure_paths(targets,rows,options.Overwrite);
+        figureFiles{i,j} = targets;
+    end
+    results{i} = R;
+end
+
+% Preserve metric, format and plot order in the exported manifest.
+for i = 1:numel(results)
+    T = report.Tables(i);
+    for j = 1:numel(formats)
+        report.Files{end+1} = mto_export(T,tableFiles{i,j},'Overwrite',options.Overwrite);
+    end
+    if ~isempty(statFiles{i})
+        writeStatistics(T,statFiles{i});
+        report.Files{end+1} = statFiles{i};
+    end
+    for j = 1:numel(plots)
+        targets = figureFiles{i,j};
+        if isempty(targets), continue; end
+        [figs, files] = mto_plot(results{i}, plots{j}, 'Mode', mode, 'Split', options.Split, ...
             'Visible', visible, 'Save', targets, 'Overwrite', options.Overwrite);
         if strcmp(visible, 'off'), delete(figs); end
         report.Files = [report.Files, files(:).'];

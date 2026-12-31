@@ -165,7 +165,7 @@ switch key
     case 'replay'
         args = namedargs2cell(rmfield(opt,'Input'));
         result = mto_replay(resolvePath(base,opt.Input),args{:},'Applications',applications);
-        warnings = result.EnvironmentDifferences;
+        warnings = result.Warnings;
     case 'process'
         if strcmpi(opt.Operation,'Merge') || iscell(opt.Input) || ...
                 (isstring(opt.Input) && ~isscalar(opt.Input))

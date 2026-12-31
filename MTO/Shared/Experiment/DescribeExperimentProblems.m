@@ -25,6 +25,10 @@ for p = 1:numel(problems)
     end
     if ~isempty(parts{p})
         saved = readTaskReferences(descriptions(p), class(problem));
+        bounds = {parts{p}.HVLowerBound};
+        if ~isequaln(bounds,{saved.HVLowerBound})
+            descriptions(p).HVLowerBound = bounds;
+        end
         extra = TaskReferenceOverrides(parts{p}, saved);
         if ~isempty(extra), descriptions(p).ReferenceOverride = extra; end
     end

@@ -85,14 +85,12 @@ end
 end
 
 function [out, history, warnings] = runOne(algorithm, problem, saveMeta)
-problem.setTasks();
-algorithm.reset();
-algorithm.run(problem);
+% The caller already seeded this repetition before starting its timer.
 history = [];
 if saveMeta
-    [result, history] = GetExperimentResult(algorithm, problem);
+    [result, history] = parRun(algorithm, problem, -1);
 else
-    result = algorithm.getResult(problem);
+    result = parRun(algorithm, problem, -1);
 end
 out = ConvertExperimentResult(result, max(problem.M) > 1, true);
 % MTO_CMD also accepts legacy objects that implement the runner methods.

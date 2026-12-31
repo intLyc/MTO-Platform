@@ -1,5 +1,6 @@
 function result = HV_CMT(MTOData, varargin)
 % <Multi-task/Many-task> <Multi-objective> <Competitive>
+% MToP {"Competitive":true,"Reference":"pooled","Calculator":"getHV","Normalization":"preparePooledHV","SampleFrom":5}
 
 % Competitive Hypervolume of All Tasks
 

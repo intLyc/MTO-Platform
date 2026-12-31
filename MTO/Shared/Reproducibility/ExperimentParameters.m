@@ -4,7 +4,7 @@ function [parameters, definitions] = ExperimentParameters(object, pairs)
 if nargin < 2, pairs = object.getParameter(); end
 if isempty(pairs)
     parameters = struct('Name',{},'Key',{},'Value',{});
-    if nargout > 1, definitions = describeParameters(class(object),parameters); end
+    if nargout > 1, definitions = describeParameters(object,parameters); end
     return;
 end
 pairs = pairs(:).';
@@ -44,6 +44,6 @@ for k = 1:numel(parameters)
     end
 end
 if nargout > 1
-    definitions = describeParameters(class(object),parameters,isa(object,'Problem'));
+    definitions = describeParameters(object,parameters,isa(object,'Problem'));
 end
 end

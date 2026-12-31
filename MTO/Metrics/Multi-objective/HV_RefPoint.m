@@ -1,5 +1,6 @@
 function result = HV_RefPoint(MTOData, varargin)
 % <Single-task/Multi-task/Many-task> <Multi-objective> <None/Constrained>
+% MToP {"Reference":"point","Calculator":"getHV","SampleFrom":5}
 
 % Hypervolume in the original objective units against a fixed HV point.
 

@@ -80,6 +80,10 @@ methods
         end
     end
 
+    function lower = getHVLowerBound(Prob, task)
+        [~, lower] = sensorHVPoint('MOSCP2', Prob.D(task)/3);
+    end
+
     function points = getRefPoint(Prob)
         points = arrayfun(@(d) sensorHVPoint('MOSCP2',d/3), Prob.D, 'UniformOutput',false);
     end

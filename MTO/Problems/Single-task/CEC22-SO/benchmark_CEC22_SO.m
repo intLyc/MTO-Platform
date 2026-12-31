@@ -25,6 +25,7 @@ Tasks.Dim = dim;
 Tasks.Lb = -100 * ones(1, dim);
 Tasks.Ub = 100 * ones(1, dim);
 Tasks.Fnc = @(x)get_func(x, index, g(index));
+[Tasks.RequiredMex] = deal('cec22_test_func');
 end
 
 function [Obj, Con] = get_func(x, index, g)

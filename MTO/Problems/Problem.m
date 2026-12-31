@@ -34,6 +34,10 @@ properties
     ReEvalBest logical = false % Re-evaluate the best solution
 end
 
+properties (Hidden)
+    RequiredMex cell = {} % Native benchmark dependencies supplied by the task builder
+end
+
 properties (Access = private)
     ReferenceOverride = [] % Runtime analysis settings, separate from MTOData
 end

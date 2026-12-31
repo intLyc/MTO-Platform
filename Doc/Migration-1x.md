@@ -30,6 +30,37 @@ To appear in the GUI and name-based Agent calls, place the class in a subfolder 
 | Resources | Resolve local files with `fullfile(fileparts(mfilename('fullpath')),filename)`. Check native binaries with `mto_doctor()`. |
 | Old experiment files | Load existing `MTOData` with `mto_load`. There is no field conversion. Inspect the reference status before computing tables. |
 
+## Where code lives
+
+Run `mto_setup()` once from the current `MTO` folder after updating. Remove old installation paths from your startup script. Use `mto_doctor()` to check for shadowed functions.
+
+| What you want to change | Where to look under `MTO` |
+| --- | --- |
+| An algorithm or a benchmark | Start with the class links in [Algorithms](Algorithms.md) or [Problems](Problems.md). Keep suite data next to the benchmark. |
+| One algorithm family | Keep local functions in the class file or a sibling `private/` folder. MATLAB resolves these for the parent folder. |
+| Operators used by several algorithms | [Algorithms/Utils](../MTO/Algorithms/Utils/) groups variation, selection, transfer, history and plotting by purpose. |
+| Experiment execution | [Shared/Experiment](../MTO/Shared/Experiment/) runs repetitions and collects results. |
+| Archive operations | [Shared/Data](../MTO/Shared/Data/) reads, writes and validates data. `ProcessMTOData` coordinates the transformations in `private/`. |
+| Scores and saved measurements | [Metrics](../MTO/Metrics/) implements metrics. [Shared/MetricCache](../MTO/Shared/MetricCache/) resolves and reuses them. |
+| Seeds, source checks and replay | [Shared/Reproducibility](../MTO/Shared/Reproducibility/) records the experiment and maps processed results to their sources. |
+| User-facing entry points | [CommandLine](../MTO/CommandLine/) and [GUI](../MTO/GUI/) share the same data, calculation and plotting functions. |
+
+## Optional extension methods
+
+Most 1.x classes need no changes. Keep specialized rules with the class that owns them. No central list of solver or problem names is required.
+
+| When your extension needs to | What to implement |
+| --- | --- |
+| Check a problem or an algorithm–problem pair | Define `validateRun(Prob)` on the problem or `validateRun(Algo,Prob)` on the algorithm. The command line calls these before execution. A solver that also needs the check in direct or GUI calls can invoke it at the start of `run`. |
+| Save a generated problem instance | Expose the numeric instance as the public read-only property `TaskParameters`. Accept it as a second constructor argument after the display name. Restore the instance before the first `setTasks` and keep it across subsequent calls. See [PKACP](Reproducibility.md#record-new-experiments). |
+| Use a compiled benchmark | `assignBenchmarkTasks` collects the optional `RequiredMex` name on each task. A custom `setTasks` can instead set `Prob.RequiredMex` to a cell array of MEX names. The planner checks the binaries and metadata records their digests. |
+| Supply a proven componentwise lower bound for fixed-point HV | Return a finite row of `M` values from `getHVLowerBound(Prob,task)`. Return `[]` when unknown. See [reference handling](References.md). |
+| Add a derived metric or a summary across runs | Declare its inputs beside its function in [Metrics](Metrics.md#adding-a-metric). |
+
+Code that used `MetricDependency(name)` can read `spec.Base` from `spec = MetricDefinition(name)`. The original helper remains in [Compatibility](../MTO/Compatibility/).
+
+Keep validation deterministic. Check dimensions and available parents without evaluating an objective, consuming random numbers or changing settings. Checks may run more than once. A subclass may override its parent’s check when it changes the underlying operator.
+
 ## Run existing scripts
 
 The six [run options](Command-Line.md#run-options) now follow a consistent naming convention. For example, `'Par_Flag',true,'Global_Seed',5` and `'Parallel',true,'GlobalSeed',5` specify the same run. Old positional calls, saved configurations and `plan.Options` fields remain supported. Supplying both spellings of a setting in one call raises `MToP:ConflictingOption`. Keep the original property names inside classes, including `Algo.Save_Dec` and `Algo.Result_Num`.
@@ -72,6 +103,8 @@ Existing subclasses can keep their original methods. For example, a DE subclass 
 
 If you copied a built-in class into a project, add the current `MTO` tree with `mto_setup()` before using it. Keep any project-specific helpers on the path. Code copied from a new implementation may call a shared operator instead of defining it inline. The [compatibility directory](../MTO/Compatibility/) is needed only for old helper names. You do not need to edit archived `MTOData` or replace stored function handles.
 
+When copying a solver such as MMTO-TGT, copy its `private/` folder with the class. A subclass that only inherits the original methods can use the installed parent. An override that calls a private helper directly needs its own implementation or a documented shared operator. Do not add `private/` to the MATLAB path. Standalone scripts using the full SOM Toolbox need their own installation.
+
 ## Update a custom algorithm
 
 Existing subclasses can keep overriding `Evaluation` and `notTerminated`. The following names describe their side effects and forward to those same overrides. Choose one spelling per call.
@@ -108,13 +141,15 @@ end
 
 Use one unique MATLAB identifier per label. Keep the same order in `getParameter` and `setParameter`. If your class already declares an unrelated constant with this name, rename that constant or use the key list above. A label and its alias address the same parameter. Specify each setting only once.
 
+Parameter types follow the values and labels returned by `getParameter`. A vector such as `'0.2 0.4 0.8'` accepts a numeric vector of the same length. A label such as `'Source scope (latest/active)'` declares a single choice. For `'Operator (Split with /)'`, a public property with default `Operator = 'GA/DE'` declares the available tokens. Keep value bounds in the setter. The catalog and replay use the same parameter order.
+
 When a problem changes the budget as a function of dimension, omitting `maxFE` keeps its automatic rule. An explicit budget supplied in the same batch takes precedence in the GUI and command line.
 
 ## Shared functions
 
 **The helper names in the left column are deprecated and will be removed in a future release.** MToP 2.0 keeps these forwarding functions in [MTO/Compatibility](../MTO/Compatibility/). Run `mto_setup()` from the `MTO` folder after an update. Replace any hard-coded paths to the original helper files. User code that calls the old names still works with this folder on the path.
 
-This notice applies only to the helpers in the table. The `mto` and `MTO_CMD` commands, base class extension methods and `MTOData` format remain supported. A custom algorithm can adopt the new names incrementally. Input order and the existing outputs are unchanged. Check `which functionName -all` before replacing a call if your project also contains a local implementation.
+The `mto` and `MTO_CMD` commands, base class extension methods and `MTOData` format remain supported. A custom algorithm can adopt the new names incrementally. Input order and the existing outputs are unchanged. Check `which functionName -all` before replacing a call if your project also contains a local implementation. The [compatibility directory](../MTO/Compatibility/) also retains the legacy utilities `Estimate`, `inimodel` and `Par` for existing scripts.
 
 | 1.x name | 2.0 name | Behavior to preserve |
 | --- | --- | --- |

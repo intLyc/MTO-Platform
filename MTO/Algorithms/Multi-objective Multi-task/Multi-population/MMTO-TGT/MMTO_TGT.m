@@ -35,107 +35,123 @@ methods
     end
 
     function Algo = setParameter(Algo, Parameter)
-        i = 1;
-        Algo.Tau = str2double(Parameter{i}); i = i + 1;
-        Algo.H = str2double(Parameter{i}); i = i + 1;
-        Algo.KP = str2double(Parameter{i}); i = i + 1;
-        Algo.Alpha = str2double(Parameter{i}); i = i + 1;
+        Algo.Tau = str2double(Parameter{1});
+        Algo.H = str2double(Parameter{2});
+        Algo.KP = str2double(Parameter{3});
+        Algo.Alpha = str2double(Parameter{4});
+    end
+
+    function validateRun(Algo, Prob)
+        initial = Prob.N * Prob.T;
+        if Prob.maxFE <= initial, return; end
+        validateattributes(Algo.KP, {'numeric'}, {'real','scalar','>=',0,'<=',1}, class(Algo), 'KP');
+        if Prob.T < 2
+            error('MToP:IncompatiblePair', 'MMTO_TGT requires a different task for transfer.');
+        end
+        % After the first generation the transfer probability lies in
+        % [0.1, 0.5]. Check only branches reachable within this budget.
+        adaptive = Prob.maxFE > 2 * initial;
+        if (adaptive || Algo.KP < 1) && Prob.N < 4
+            error('MToP:PopulationSize', 'MMTO_TGT needs N >= 4 for within-task mutation.');
+        end
+        if ~adaptive && Algo.KP == 0, return; end
+        if mod(Prob.N, 2) ~= 0
+            error('MToP:PopulationSize', 'MMTO_TGT needs an even N to form two halves.');
+        end
+        units = min(prod(Algo.mapSize(Prob), 2));
+        if ~isfinite(Algo.H) || Algo.H < 2 || Algo.H > units || Algo.H ~= fix(Algo.H)
+            error('MToP:PopulationSize', 'MMTO_TGT needs an integer H from 2 to %d for this SOM grid.', units);
+        end
     end
 
     function run(Algo, Prob)
-        % Initialization
+        Algo.validateRun(Prob);
+        mapSizes = Algo.mapSize(Prob);
         population = initializePopulations(Algo, Prob, Individual_DE);
+        fitness = cell(1, Prob.T);
+        archive = cell(1, Prob.T);
+        offspring = cell(1, Prob.T);
+        maps = cell(1, Prob.T);
+        neighbors = cell(1, Prob.T);
+        bestUnits = cell(1, Prob.T);
+        useTransfer = false(1, Prob.T);
+        transferRate = repmat(Algo.KP, 1, Prob.T);
+        % Rows correspond to within-task DE and cross-task transfer.
+        gain = zeros(2, Prob.T);
+        samples = zeros(2, Prob.T);
+        contribution = zeros(2, Prob.T);
         for t = 1:Prob.T
-            [population{t}, Fitness{t}] = Selection_SPEA2(population{t}, Prob.N);
+            [population{t}, fitness{t}] = Selection_SPEA2(population{t}, Prob.N);
             archive{t} = Individual_DE.empty();
             for i = 1:Prob.N
                 population{t}(i).F = rand() + 0.2;
                 population{t}(i).CR = rand();
             end
-            RMP(t) = Algo.KP;
-            imp_1{t} = 0;
-            dec_1{t} = 0;
-            N_1{t} = 0;
-            imp_2{t} = 0;
-            dec_2{t} = 0;
-            N_2{t} = 0;
-            contri_1{t} = 0;
-            contri_2{t} = 0;
         end
 
         while Algo.notTerminated(Prob, population)
-            % dbstop if all error
+            % Choose all partners before generating offspring. Each map
+            % uses the same generation and the original order of RNG draws.
             for t = 1:Prob.T
-                N = Prob.N;
-                N2 = ceil(sqrt(N));
-                k = randi(length(population)); % help task
-                while (k == t), k = randi(length(population)); end
-                if rand < RMP(t)
-                    if Prob.M(t) == 2
-                        msize = [N 1];
-                    else
-                        msize = [N2 N2];
-                    end
-                    P1 = population{t}(1:Prob.N / 2);
-                    P2 = population{k}(1:Prob.N / 2);
-                    sMap{t} = som_randinit([P1.Decs; P2.Decs], 'msize', msize);
-                    sMap{t} = som_batchtrain(sMap{t}, [P1.Decs; P2.Decs], 'radius', [1, 0.8, 0.5, 0.3, 0.2, 0.1], 'trainlen', 6, 'neigh', 'gaussian');
-                    NeighMat{t} = som_neighbors(sMap{t}, Algo.H);
-                    Bestmu{t} = som_bmus(sMap{t}, [P1.Decs; P2.Decs]);
-                    flag{t} = 1;
-                else
-                    flag{t} = -1;
-                end
+                k = randi(Prob.T);
+                while k == t, k = randi(Prob.T); end
+                useTransfer(t) = rand < transferRate(t);
+                if ~useTransfer(t), continue; end
+                target = population{t}(1:Prob.N / 2);
+                source = population{k}(1:Prob.N / 2);
+                training = [target.Decs; source.Decs];
+                maps{t} = som_randinit(training, 'msize', mapSizes(t, :));
+                maps{t} = som_batchtrain(maps{t}, training, ...
+                    'radius', [1, 0.8, 0.5, 0.3, 0.2, 0.1], 'trainlen', 6, 'neigh', 'gaussian');
+                neighbors{t} = som_neighbors(maps{t}, Algo.H);
+                bestUnits{t} = som_bmus(maps{t}, training);
             end
             for t = 1:Prob.T
-                if flag{t} == 1
-                    offspring{t} = Algo.Transfer(Prob, population, t, sMap, NeighMat, Bestmu);
+                if useTransfer(t)
+                    offspring{t} = Algo.Transfer(Prob, population, t, maps, neighbors, bestUnits);
                 else
-                    offspring{t} = Algo.Generate(Prob, population, archive, Fitness, t);
+                    offspring{t} = Algo.Generate(Prob, population, archive, fitness, t);
                 end
             end
 
             for t = 1:Prob.T
-                if flag{t} == -1
+                % Transfer evaluates each half as it is generated. Local DE
+                % evaluates here and alone maintains the mutation archive.
+                if ~useTransfer(t)
                     offspring{t} = Algo.Evaluation(offspring{t}, Prob, t);
-                    population{t} = [population{t}, offspring{t}];
-                    temp_p = population{t};
-                    [population{t}, Fitness{t}, Next, Fitall{t}] = Selection_SPEA2(population{t}, Prob.N);
-                    archive{t} = [archive{t}, temp_p(~Next)];
-                    if length(archive{t}) > round(2 * length(population{t}))
-                        archive{t} = archive{t}(randperm(length(archive{t}), round(2 * length(population{t}))));
+                end
+                candidates = [population{t}, offspring{t}];
+                [population{t}, fitness{t}, selected, allFitness] = Selection_SPEA2(candidates, Prob.N);
+                if ~useTransfer(t)
+                    archive{t} = [archive{t}, candidates(~selected)];
+                    limit = 2 * numel(population{t});
+                    if numel(archive{t}) > limit
+                        archive{t} = archive{t}(randperm(numel(archive{t}), limit));
                     end
-                    A = (Fitall{t} - min(Fitall{t})) ./ (max(Fitall{t}) - min(Fitall{t}));
-                    % Calculate the contribution of hypervolume of each solution
-                    PopObj = temp_p.Objs;
-                    B = Algo.CalHV(PopObj, max(PopObj, [], 1) * 1.1, 1, 10000);
-                    temp_A = max(A(1:Prob.N) - A(Prob.N + 1:end), 0);
-                    B = B ./ (max(B) + eps);
-                    imp_1{t} = imp_1{t} + sum(temp_A) + sum(B);
-                    N_1{t} = N_1{t} + Prob.N;
-                else
-                    population{t} = [population{t}, offspring{t}];
-                    temp_p = population{t};
-                    [population{t}, Fitness{t}, Next, Fitall{t}] = Selection_SPEA2(population{t}, Prob.N);
-                    A = (Fitall{t} - min(Fitall{t})) ./ (max(Fitall{t}) - min(Fitall{t}));
-                    PopObj = temp_p.Objs;
-                    B = Algo.CalHV(PopObj, max(PopObj, [], 1) * 1.1, 1, 10000);
-                    temp_A = max(A(1:Prob.N) - A(Prob.N + 1:end), 0);
-                    B = B ./ (max(B) + eps);
-                    imp_2{t} = imp_2{t} + sum(temp_A) + sum(B);
-                    N_2{t} = N_2{t} + Prob.N;
                 end
-                if N_2{t} > 0 && Algo.Gen > (Prob.maxFE / (Prob.T * Prob.N)) * 0.1
-                    a = imp_1{t} / N_1{t};
-                    b = imp_2{t} / N_2{t};
-                    contri_1{t} = Algo.Alpha * contri_1{t} + (1 - Algo.Alpha) * (a / (a + b));
-                    contri_2{t} = Algo.Alpha * contri_2{t} + (1 - Algo.Alpha) * (b / (a + b));
-                    RMP(t) = RMP(t) + 0.1 * (contri_2{t} / (contri_1{t} + contri_2{t}) - 0.5);
+
+                % Accumulate fitness improvements and HV contributions in
+                % the same order for both strategies.
+                normalized = (allFitness - min(allFitness)) ./ (max(allFitness) - min(allFitness));
+                objectives = candidates.Objs;
+                hv = Algo.CalHV(objectives, max(objectives, [], 1) * 1.1, 1, 10000);
+                improvement = max(normalized(1:Prob.N) - normalized(Prob.N + 1:end), 0);
+                hv = hv ./ (max(hv) + eps);
+                strategy = 1 + useTransfer(t);
+                gain(strategy, t) = gain(strategy, t) + sum(improvement) + sum(hv);
+                samples(strategy, t) = samples(strategy, t) + Prob.N;
+                if samples(2, t) > 0 && Algo.Gen > (Prob.maxFE / (Prob.T * Prob.N)) * 0.1
+                    averages = gain(:, t) ./ samples(:, t);
+                    contribution(:, t) = Algo.Alpha * contribution(:, t) + ...
+                        (1 - Algo.Alpha) * (averages ./ sum(averages));
+                    share = contribution(2, t) / sum(contribution(:, t));
+                    transferRate(t) = transferRate(t) + 0.1 * (share - 0.5);
                 end
-                RMP(t) = max(min(RMP(t), 0.5), 0.1);
+                transferRate(t) = max(min(transferRate(t), 0.5), 0.1);
             end
         end
     end
+
     function offspring = Generate(Algo, Prob, population, archive, fitness, t)
         [~, rank] = sort(fitness{t});
         [~, rank] = sort(rank);
@@ -191,33 +207,21 @@ methods
         half = N / 2;
         offspring = population{t};
 
-        %% 1) First, batch generate the first half of Dec (without evaluation)
+        % Sample and evaluate the first half before choosing directions.
         for i = 1:half
-            Neuro = Bestmu{t}(i);
-            Neigh = find(NeighMat{t}(Neuro, :) == 1);
-            Dec = sMap{t}.codebook(Neigh, :);
-            mu = mean(Dec);
-            sigma = cov(Dec);
-            offspring(i).Dec = mvnrnd(mu, sigma);
-            offspring(i).Dec = polynomialMutation(offspring(i).Dec, 20);
+            offspring(i).Dec = Algo.sampleNeighbor(sMap{t}, NeighMat{t}, Bestmu{t}(i));
             offspring(i).Dec = clipNormalizedDecisions(offspring(i).Dec);
         end
         offspring(1:half) = Algo.Evaluation(offspring(1:half), Prob, t);
 
-        %% 3) Generate the second half (based on the evaluation results of the first half)
+        % Use dominance to extrapolate, reflect or resample the second half.
         for i = 1:half
             if all(offspring(i).Obj <= population{t}(i).Obj) && any(offspring(i).Obj < population{t}(i).Obj)
                 offspring(i + half).Dec = offspring(i).Dec + rand .* (offspring(i).Dec - population{t}(i).Dec);
             elseif all(offspring(i).Obj >= population{t}(i).Obj) && any(offspring(i).Obj > population{t}(i).Obj)
                 offspring(i + half).Dec = 2 .* population{t}(i).Dec - offspring(i).Dec;
             else
-                Neuro = Bestmu{t}(i + half);
-                Neigh = find(NeighMat{t}(Neuro, :) == 1);
-                Dec = sMap{t}.codebook(Neigh, :);
-                mu = mean(Dec);
-                sigma = cov(Dec);
-                offspring(i + half).Dec = mvnrnd(mu, sigma);
-                offspring(i + half).Dec = polynomialMutation(offspring(i + half).Dec, 20);
+                offspring(i + half).Dec = Algo.sampleNeighbor(sMap{t}, NeighMat{t}, Bestmu{t}(i + half));
             end
             offspring(i + half).Dec = clipNormalizedDecisions(offspring(i + half).Dec);
         end
@@ -285,5 +289,20 @@ methods
         end
     end
 
+end
+
+methods (Access = private)
+    function decision = sampleNeighbor(~, map, neighbors, unit)
+        decisions = map.codebook(neighbors(unit, :) == 1, :);
+        decision = mvnrnd(mean(decisions), cov(decisions));
+        decision = polynomialMutation(decision, 20);
+    end
+
+    function sizes = mapSize(~, Prob)
+        side = ceil(sqrt(Prob.N));
+        sizes = repmat([side, side], Prob.T, 1);
+        rows = Prob.M(:) == 2;
+        sizes(rows, :) = repmat([Prob.N, 1], nnz(rows), 1);
+    end
 end
 end

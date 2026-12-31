@@ -16,7 +16,7 @@
 %   ExportTestPlot              - Standalone copy of the Test axes.
 %
 % Experiment module
-%   PlotExperimentRows          - Shared selection, layout, labels and legends.
+%   private/PlotExperimentRows  - Shared selection, layout, labels and legends.
 %   PlotExperimentConvergence   - Selected metric curves and confidence ranges.
 %   PlotExperimentParetoFront   - Selected 2D/3D fronts or parallel coordinates.
 %

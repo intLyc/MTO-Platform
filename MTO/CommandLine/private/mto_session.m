@@ -7,8 +7,9 @@ root = fileparts(fileparts(fileparts(mfilename('fullpath'))));
 if nargin && strcmp(mode,'path')
     % Direct analysis owns its RNG (e.g. Monte Carlo HV). A nested call
     % on an initialized path needs no additional session or cleanup.
-    if strcmp(readyPath,previous) || strcmp(which('ReadPlatformCatalog'), ...
-            fullfile(root,'Shared','Catalog','ReadPlatformCatalog.m'))
+    % A saved path from an older release can still contain the catalog
+    % while missing newly organized folders. Trust only a setup we ran.
+    if strcmp(readyPath,previous)
         cleanup = [];
         return;
     end

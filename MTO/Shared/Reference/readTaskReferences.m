@@ -27,7 +27,7 @@ refs = repmat(struct('Problem',1,'Name',name,'Task',0,'M',0, ...
     'HVSource','','HVLowerBound',[]),1,problem.T);
 key = strrep(upper(char(className)),'-','_');
 if isempty(key), key = strrep(upper(name),'-','_'); end
-pointOnly = ~isempty(regexp(key,'^(OPF_C?MTMO[1-4]|MOSCP2?|SOPM_MTMO[12]|MTSOPM[12])$','once'));
+pointOnly = ~live && LegacyHV.pointOnly(key);
 for t = 1:problem.T
     m = problem.M(min(t,end));
     ref = refs(t);
@@ -40,7 +40,21 @@ for t = 1:problem.T
         callback = func2str(problem.Fnc{t});
     end
     identified = ~isempty(className) || ~isempty(callback);
-    ref.HVLowerBound = sensorLowerBound(problem,key,t,callback);
+    if live && ismethod(problem,'getHVLowerBound')
+        lower = problem.getHVLowerBound(t);
+        if ~isempty(lower)
+            validateattributes(lower,{'numeric'},{'row','numel',m,'finite','real'},'getHVLowerBound');
+            ref.HVLowerBound = lower;
+        end
+    elseif ~live && isfield(problem,'HVLowerBound') && iscell(problem.HVLowerBound) && ...
+            numel(problem.HVLowerBound)>=t && ~isempty(problem.HVLowerBound{t})
+        lower = problem.HVLowerBound{t};
+        if isnumeric(lower) && isreal(lower) && isrow(lower) && numel(lower)==m && all(isfinite(lower))
+            ref.HVLowerBound = lower;
+        end
+    elseif ~live
+        ref.HVLowerBound = LegacyHV.lowerBound(problem,key,t,callback);
+    end
     value = [];
     if iscell(optimum) && numel(optimum) >= t
         value = optimum{t};
@@ -52,10 +66,7 @@ for t = 1:problem.T
         ref.Source = 'Unverified Optimum';
         if isnumeric(value) && isreal(value) && ismatrix(value) && ...
                 size(value,2) == m && all(isfinite(value),'all')
-            if isrow(value) && startsWith(key,'OPF_') && pointOnly && ...
-                    (all(value==0) || (value(1)==750 && all(value(2:end)==0)))
-                % Older OPF files used these anchors before the HV points
-                % were introduced. Do not substitute today's benchmark point.
+            if pointOnly && LegacyHV.isAnchor(key,value)
                 ref.Source = 'Unverified historical OPF Optimum';
             elseif isrow(value)
                 % A 1.x fixed point survives a display-name change and
@@ -96,27 +107,4 @@ function yes = isLegacyFront(value)
 % Preserve the legacy reference-set contract. Duplicated points and stacked
 % box corners (a row minimizes every objective) are not evidence of a front.
 yes = ~any(all(value == min(value,[],1),2));
-end
-
-function lower = sensorLowerBound(p,key,t,callback)
-lower = [];
-if ~ismember(key,{'MOSCP','MOSCP2'}) || ~hasTaskDimension(p,t), return; end
-% A display name alone cannot establish the sensor objective or its bounds.
-if ~isa(p,'Problem') && (~contains(callback,'MOSCP_func(') || ...
-        ~isfield(p,'Lb') || ~iscell(p.Lb) || numel(p.Lb)<t || ...
-        numel(p.Lb{t})~=p.D(t) || ~all(p.Lb{t}(3:3:end)>=0.1))
-    return;
-end
-n = p.D(t)/3;
-if n <= 0 || n ~= fix(n), return; end
-[~, lower] = sensorHVPoint(key,n);
-% The bound on the number of covered points needs the radius ceiling.
-if ~isa(p,'Problem') && (~isfield(p,'Ub') || ~iscell(p.Ub) || numel(p.Ub)<t || ...
-        numel(p.Ub{t})~=p.D(t) || ~all(p.Ub{t}(3:3:end)<=0.25))
-    lower(1) = 0;
-end
-end
-
-function yes = hasTaskDimension(p,t)
-yes = (isa(p,'Problem') || isfield(p,'D')) && numel(p.D)>=t && p.M(min(t,end))==2;
 end

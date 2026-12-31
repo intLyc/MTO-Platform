@@ -1,5 +1,6 @@
 function result = FR(MTOData, varargin)
 % <Single-task/Multi-task/Many-task> <Single-objective> <Constrained>
+% MToP {"Aggregate":"repetitions"}
 
 % Feasible Rate
 

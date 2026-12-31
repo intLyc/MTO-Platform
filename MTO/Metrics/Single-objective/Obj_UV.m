@@ -1,5 +1,6 @@
 function result = Obj_UV(MTOData, varargin)
 % <Multi-task/Many-task> <Single-objective> <None/Constrained>
+% MToP {"Base":"Obj"}
 
 % Objective - Unified Value for all task
 % UObj = (Obj - Min) / (Max - Min)

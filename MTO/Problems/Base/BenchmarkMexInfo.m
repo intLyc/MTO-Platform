@@ -1,21 +1,42 @@
 function info = BenchmarkMexInfo(target)
-%BENCHMARKMEXINFO Locate the native dependency of a catalog problem or MEX.
+%BENCHMARKMEXINFO Locate a bundled native benchmark by MEX name.
+% Runs and metadata use the actual task declarations in Problem.RequiredMex.
+% The class-name aliases below serve only callers of the older lookup API.
 % No argument returns all bundled C++ benchmarks without executing them.
 if nargin == 0
-    info = [BenchmarkMexInfo('cec14_func'), BenchmarkMexInfo('cec17_func'), ...
-        BenchmarkMexInfo('cec22_test_func')];
+    names = {'cec14_func','cec17_func','cec22_test_func'};
+elseif isa(target,'Problem')
+    names = reshape(target.RequiredMex,1,[]);
+else
+    info = bundled(target);
+    if isempty(info), info = legacyLookup(target); end
     return;
 end
+info = [];
+for i = 1:numel(names)
+    entry = bundled(names{i});
+    if isempty(entry)
+        % A custom problem can supply its own MEX on the MATLAB path.
+        if ~isvarname(names{i}) || exist(names{i},'file') ~= 3
+            error('MToP:BenchmarkMex','No compiled MEX on the current path for %s.',names{i});
+        end
+        continue;
+    end
+    info = [info,entry]; %#ok<AGROW>
+end
+end
+
+function info = bundled(target)
 root = fileparts(fileparts(mfilename('fullpath')));
-if strcmp(target,'cec14_func') || startsWith(target,{'WCCI20_MTSO','CCPLX_Case'})
+if strcmp(target,'cec14_func')
     name = 'cec14_func';
     folder = fullfile(root,'Multi-task','WCCI20-MTSO');
     data = 'Tasks';
-elseif strcmp(target,'cec17_func') || startsWith(target,'CEC17_SO') || strcmp(target,'MaT_CEC17_SO')
+elseif strcmp(target,'cec17_func')
     name = 'cec17_func';
     folder = fullfile(root,'Single-task','CEC17-SO');
     data = 'input_data';
-elseif strcmp(target,'cec22_test_func') || startsWith(target,'CEC22_SO')
+elseif strcmp(target,'cec22_test_func')
     name = 'cec22_test_func';
     folder = fullfile(root,'Single-task','CEC22-SO');
     data = 'Data';
@@ -45,5 +66,18 @@ else
     end
     cleanup = onCleanup(@() fclose(fid));
     info.LegacyPaths = contains(char(fread(fid,Inf,'*uint8').'),'./Problems/');
+end
+end
+
+function info = legacyLookup(target)
+% Only the historical helper API accepts a catalog class instead of a MEX.
+if startsWith(target,{'WCCI20_MTSO','CCPLX_Case'})
+    info = bundled('cec14_func');
+elseif startsWith(target,'CEC17_SO') || strcmp(target,'MaT_CEC17_SO')
+    info = bundled('cec17_func');
+elseif startsWith(target,'CEC22_SO')
+    info = bundled('cec22_test_func');
+else
+    info = [];
 end
 end
