@@ -69,10 +69,12 @@ for j = 2:numel(inputs)
             keys{row} = values{k}; names{row} = labels{k};
         else
             row = candidates(match);
-            % An old file can omit a setting. Once known, require all later
-            % contributors to agree so it cannot bridge conflicting runs.
+            % Fill missing settings. Keep the first observed value so a
+            % sequence of near-equal fronts cannot drift across groups.
             for field = fieldnames(values{k}).'
-                keys{row}.(field{1}) = values{k}.(field{1});
+                if ~isfield(keys{row},field{1})
+                    keys{row}.(field{1}) = values{k}.(field{1});
+                end
             end
         end
         map(row,j) = k;
@@ -88,11 +90,34 @@ end
 same = true;
 for field = fieldnames(left).'
     name = field{1};
-    if isfield(right,name) && ~isequaln(left.(name),right.(name))
+    if isfield(right,name) && ~sameSetting(name,left.(name),right.(name))
         same = false;
         return;
     end
 end
+end
+
+function same = sameSetting(name,a,b)
+same = isequaln(a,b);
+if same, return; end
+if startsWith(name,'Optimum')
+    same = sameFront(a,b);
+elseif startsWith(name,'Reference') && ~strcmp(name,'Reference')
+    % Only resolved task references have these fields. Keep independent
+    % HV points and different front declarations distinct.
+    same = strcmp(a.FrontKind,b.FrontKind) && sameFront(a.Front,b.Front) && ...
+        (isequaln(a.HVPoint,b.HVPoint) || ...
+        (isequaln(a.HVPoint,max(a.Front,[],1)) && isequaln(b.HVPoint,max(b.Front,[],1))));
+end
+end
+
+function same = sameFront(a,b)
+% Allow a few double-precision rounding steps in the same ordered samples.
+% A singleton Optimum may encode an independent point, so compare it exactly.
+same = isa(a,'double') && isa(b,'double') && ismatrix(a) && ...
+    size(a,1)>1 && size(a,2)>1 && isequal(size(a),size(b)) && ...
+    all(isfinite(a(:))) && all(isfinite(b(:))) && ...
+    all(abs(a(:)-b(:)) <= 8*eps(max(1,max(abs(a(:)),abs(b(:))))));
 end
 
 function map = repetitionMap(inputs,axis,selected)
@@ -250,6 +275,10 @@ for i = 1:numel(items)
                 end
             end
             if isvector(value) && ~strcmp(name,'Optimum'), value = value(:).'; end
+            % Problem.M defaults to 1. Some suites specify one 1 per task.
+            if strcmp(name,'M') && numel(value)==entry.T && all(value(:)==1)
+                value = 1;
+            end
             if iscell(value) && ismember(name,{'Lb','Ub'})
                 value = cellfun(@(v)v(:).',value,'UniformOutput',false);
             end

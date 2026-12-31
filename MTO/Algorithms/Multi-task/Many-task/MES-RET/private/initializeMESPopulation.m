@@ -19,10 +19,10 @@ for t = 1:problem.T
     CMA = algorithm.SamplingAndTransfer(problem, CMA, t);
     CMA = algorithm.ParameterUpdate(problem, CMA, t);
 
-    % The original rule uses the rounded rank, without interpolation.
+    % The rounded 20th percentile is below the first index for two samples.
     violations = CMA.sample{t}.CVs;
     [~, order] = sort(violations);
-    rank = round(0.2 * length(violations));
+    rank = max(1, round(0.2 * numel(violations)));
     CMA.cv_max{t} = violations(order(rank));
     CMA.gBest{t} = algorithm.Best{t};
     CMA.obj_init{t} = CMA.gBest{t}.Obj;
