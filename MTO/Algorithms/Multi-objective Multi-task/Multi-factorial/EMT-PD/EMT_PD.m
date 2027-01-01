@@ -87,36 +87,33 @@ methods
             task_pool(task_pool == t) = [];
             k = task_pool(randi(length(task_pool)));
             Q = population{k}(1:model_size).Decs';
-            for dim1 = 1:max(Prob.D)
-                a = P(dim1, :);
-                c = Q(dim1, :);
-                for dim2 = 1:max(Prob.D)
-                    b = P(dim2, :);
-                    d = Q(dim2, :);
-                    e = cov(a, b);
-                    A_t(dim1, dim2) = e(1, 2);
-                    f = cov(c, d);
-                    A_k(dim1, dim2) = f(1, 2);
-                end
-            end
+            % A 40-sample model has rank at most 39. Compute the Gaussian
+            % product mean without inverting either sample covariance.
             avg_P = mean(P, 2);
             avg_Q = mean(Q, 2);
-            A = inv(inv(A_t) + inv(A_k));
-            avg_n = A * (inv(A_t) * avg_P + inv(A_k) * avg_Q);
-            max_n = max(avg_n);
-            min_n = min(avg_n);
-            avg_n = (avg_n - min_n) / (max_n - min_n);
-            w1 = avg_P - avg_n;
+            centered_P = P - avg_P;
+            centered_Q = Q - avg_Q;
+            % The common covariance divisor cancels in the linear system.
+            A_t = centered_P * centered_P';
+            A_k = centered_Q * centered_Q';
+            avg_n = avg_P + A_t * lsqminnorm(A_t + A_k, avg_Q - avg_P);
+            span = max(avg_n) - min(avg_n);
+            if span > 0
+                w1 = avg_P - (avg_n - min(avg_n)) / span;
+            end
             for i = 1:Prob.N
-                a = randi(model_size);
-                b = randi(model_size);
                 offspring(count) = Individual_MF();
                 offspring(count).MFFactor = t;
-                offspring(count).Dec = w1' .* P(:, a)' + (1 - w1)' .* Q(:, b)';
-                offspring(count).Dec = polynomialMutation(offspring(count).Dec, Algo.MuM);
-                offspring(count).Dec = clipNormalizedDecisions(offspring(count).Dec);
-                idx = find(isnan(offspring(count).Dec));
-                offspring(count).Dec(idx) = rand(1, length(idx));
+                if span > 0
+                    a = randi(model_size);
+                    b = randi(model_size);
+                    x = w1 .* P(:, a) + (1 - w1) .* Q(:, b);
+                    x = polynomialMutation(x', Algo.MuM);
+                    offspring(count).Dec = clipNormalizedDecisions(x);
+                else
+                    % A constant mean has no normalized transfer direction.
+                    offspring(count).Dec = rand(1, size(P, 1));
+                end
                 count = count + 1;
             end
         end
