@@ -151,9 +151,10 @@ methods
             population{i} = Subpop;
             %Generate mean and std for each cluster
             for k = 1:K
-                k_th_clu = SubpopRnvec(find(idx == k), :);
-                k_th_clu_Mean = mean(k_th_clu);
-                k_th_clu_Std = std(k_th_clu);
+                % Keep one value per decision variable for singleton clusters.
+                k_th_clu = SubpopRnvec(idx == k, :);
+                k_th_clu_Mean = mean(k_th_clu, 1);
+                k_th_clu_Std = std(k_th_clu, 0, 1);
                 clusterModel(i).Nich_mean(k, :) = k_th_clu_Mean;
                 clusterModel(i).Nich_std(k, :) = k_th_clu_Std;
             end

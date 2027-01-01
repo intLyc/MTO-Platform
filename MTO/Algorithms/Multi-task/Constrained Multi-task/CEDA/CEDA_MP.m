@@ -62,14 +62,15 @@ methods
             Ep0{t} = cv_temp(idx(n));
         end
 
+        Ep = zeros(1, Prob.T);
         while Algo.notTerminated(Prob, population2)
             for t = 1:Prob.T
                 if Algo.FE < Algo.EC_Tc * Prob.maxFE
-                    Ep = Ep0{t} * ((1 - Algo.FE / (Algo.EC_Tc * Prob.maxFE))^Algo.EC_Cp);
+                    Ep(t) = Ep0{t} * ((1 - Algo.FE / (Algo.EC_Tc * Prob.maxFE))^Algo.EC_Cp);
                 else
-                    Ep = 0;
+                    Ep(t) = 0;
                 end
-                CV = population1{t}.CVs; CV(CV < Ep) = 0;
+                CV = population1{t}.CVs; CV(CV < Ep(t)) = 0;
                 Obj = population1{t}.Objs;
                 mating_pool1{t} = selectTournamentIndices(2, Prob.N, CV, Obj);
                 mating_pool2{t} = selectTournamentIndices(2, Prob.N, population2{t}.CVs, population2{t}.Objs);
@@ -85,7 +86,7 @@ methods
                 % Evaluation
                 offspring = Algo.Evaluation(offspring, Prob, t);
                 % Selection
-                population1{t} = selectEliteSurvivors(population1{t}, offspring, Ep);
+                population1{t} = selectEliteSurvivors(population1{t}, offspring, Ep(t));
                 population2{t} = selectEliteSurvivors(population2{t}, offspring, 0);
             end
         end
