@@ -128,7 +128,8 @@ methods
                     if sum(flag) == 0
                         RMP(t, Algo.Gen) = min(RMP(t, Algo.Gen - 1) + Algo.C * (1 - SR(t, Algo.Gen)), 1);
                     else
-                        temp = (sum(replace & flag) / sum(flag));
+                        % Pair each replacement with its own transfer flag.
+                        temp = nnz(replace(:) & flag(:)) / nnz(flag);
                         if temp > SR(t, Algo.Gen)
                             RMP(t, Algo.Gen) = min(RMP(t, Algo.Gen - 1) + Algo.C * temp, 1);
                         else

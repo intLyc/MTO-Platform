@@ -197,7 +197,7 @@ def process_algo_tasks(algo_name, dec_files):
     os.makedirs(algo_out_dir, exist_ok=True)
     print(f"\nProcessing Algorithm: {algo_name} ({len(dec_files)} files)")
 
-    loaded_trials = []
+    trials_by_env = {}
     for dec_path in dec_files:
         match = re.search(r"_Dec_(\d{8}_\d{6})\.mat$", dec_path)
         if not match:
@@ -210,55 +210,66 @@ def process_algo_tasks(algo_name, dec_files):
             continue
 
         try:
-            dec_data = loadmat(dec_path)
-            norm_data = loadmat(norm_path)
-            loaded_trials.append(
-                {
-                    "ts": timestamp,
-                    "dec": dec_data["Dec"],
-                    "norm": norm_data["normalizer"],
-                }
-            )
-        except:
+            decisions = loadmat(dec_path)["Dec"]
+            normalizers = loadmat(norm_path)["normalizer"].ravel()
+        except Exception as exc:
+            print(f"Skipping {dec_path}: {exc}")
             continue
+        if decisions.ndim != 2 or len(decisions) != len(normalizers):
+            print(f"Skipping mismatched decisions and normalizers in {dec_path}")
+            continue
+
+        # A subset may use a different order from the full benchmark.
+        for row, task in enumerate(normalizers):
+            fields = task.dtype.names or ()
+            if "archFlag" in fields and sanitize_matlab_data(task["archFlag"]).any():
+                continue  # This renderer only supports dense MLPs.
+            if "name" in fields:
+                name = task["name"]
+                while isinstance(name, np.ndarray) and name.size == 1:
+                    name = name.item()
+                name = str(name).strip()
+            elif len(normalizers) == len(ENV_NAMES):
+                name = ENV_NAMES[row]  # Legacy complete archives.
+            else:
+                continue
+            trials_by_env.setdefault(name, []).append((timestamp, decisions, row, task))
 
     for task_idx in TARGET_TASKS:
         if task_idx >= len(ENV_NAMES):
             break
         env_name = ENV_NAMES[task_idx]
+        if env_name not in trials_by_env:
+            continue
         print(f"\n> Task {task_idx}: {env_name}")
 
         best_avg_reward = -float("inf")
         best_trial_data = None
 
-        for trial in loaded_trials:
-            try:
-                params = get_clean_params(trial["dec"], task_idx)
-            except:
-                continue
-
+        for timestamp, decisions, row, task_struct in trials_by_env[env_name]:
+            params = get_clean_params(decisions, row)
+            fields = task_struct.dtype.names or ()
             mean, std = None, None
             hidden_size = DEFAULT_HIDDEN_SIZE
             num_layers = DEFAULT_NUM_LAYERS
 
             try:
-                task_struct = trial["norm"][0, task_idx]
-
-                if "mean" in task_struct.dtype.names:
+                if "mean" in fields:
                     mean = sanitize_matlab_data(task_struct["mean"])
                     std = sanitize_matlab_data(task_struct["std"])
 
-                if "hiddenLayers" in task_struct.dtype.names:
+                if "hiddenLayers" in fields:
                     hl_val = sanitize_matlab_data(task_struct["hiddenLayers"])
                     if hl_val.size > 0:
                         num_layers = int(hl_val.item())
 
-                if "hiddenSize" in task_struct.dtype.names:
+                if "hiddenSize" in fields:
                     hs_val = sanitize_matlab_data(task_struct["hiddenSize"])
                     if hs_val.size > 0:
                         hidden_size = int(hs_val.item())
-            except:
-                pass
+            except (ValueError, TypeError, OverflowError) as exc:
+                print(f"    Skipping trial {timestamp} for {env_name}: {exc}")
+                continue
 
             rewards = []
             for seed in FIXED_SEEDS:
@@ -279,7 +290,7 @@ def process_algo_tasks(algo_name, dec_files):
             if avg_r > best_avg_reward:
                 best_avg_reward = avg_r
                 best_trial_data = {
-                    "ts": trial["ts"],
+                    "ts": timestamp,
                     "params": params,
                     "mean": mean,
                     "std": std,

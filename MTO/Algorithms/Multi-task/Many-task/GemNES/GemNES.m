@@ -312,7 +312,7 @@ methods
             Z = zeros(nParams, Algo.metaN);
         else
             ZHalf = randn(nParams, ceil(Algo.metaN / 2));
-            Z = [ZHalf, -ZHalf];
+            Z = [ZHalf, -ZHalf(:, 1:floor(Algo.metaN / 2))];
         end
         Theta = thetaMean + thetaSigma .* Z;
     end
@@ -480,7 +480,7 @@ methods
         dimension = Prob.D(taskId);
         populationSize = Prob.N;
         halfSamples = randn(dimension, ceil(populationSize / 2));
-        perturbations = [halfSamples, -halfSamples];
+        perturbations = [halfSamples, -halfSamples(:, 1:floor(populationSize / 2))];
         candidatePoints = state.x + state.S .* perturbations;
 
         sample = repmat(Individual(), 1, populationSize);

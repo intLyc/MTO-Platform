@@ -49,6 +49,10 @@ properties (Access = public)
     initSigmaScale = {};
 end
 
+properties (Hidden, SetAccess = private)
+    PolicyNormalizer = {};
+end
+
 methods
     function Prob = MaT_Brax(varargin)
         Prob = Prob@Problem(varargin);
@@ -84,12 +88,13 @@ methods
             sys_path.append(current_dir);
         end
         try
-            py.importlib.reload(py.importlib.import_module('brax_runner'));
+            runner = py.importlib.reload(py.importlib.import_module('brax_runner'));
         catch
-            py.importlib.import_module('brax_runner');
+            runner = py.importlib.import_module('brax_runner');
         end
 
         Prob.T = length(Prob.envNames);
+        Prob.PolicyNormalizer = cell(1, Prob.T);
         Prob.ObsMean = cell(1, Prob.T);
         Prob.ObsStd = cell(1, Prob.T);
         Prob.ObsM2 = cell(1, Prob.T);
@@ -100,7 +105,7 @@ methods
         for i = 1:Prob.T
             envRealIdx = i - 1;
 
-            info = py.brax_runner.get_env_info(int32(envRealIdx));
+            info = runner.get_env_info(int32(envRealIdx));
             oDim = double(info{1}); % Observation Dim
             aDim = double(info{2}); % Action Dim
 
@@ -166,12 +171,15 @@ methods
     % ---------------------------------------------------------
     function [Obj, Con] = evaluate(Prob, x, t)
         dim = Prob.D(t);
-        if any(isnan(x(:, 1:dim)))
-            Obj = inf(size(x, 1), 1); Con = zeros(size(x, 1), 1); return;
-        end
+        % Keep invalid policies out of both sampling and observation statistics.
+        valid = all(isfinite(x(:, 1:dim)), 2);
+        Obj = inf(size(x, 1), 1);
+        Con = zeros(size(x, 1), 1);
+        if ~any(valid), return; end
 
         envRealIdx = t - 1;
-        params_matrix = py.numpy.array(x(:, 1:dim), dtype = py.numpy.float32);
+        % Preserve the batch axis when only one policy is evaluated.
+        params_matrix = py.numpy.array(x(valid, 1:dim), dtype = py.numpy.float32, ndmin = int32(2));
 
         currentMean = Prob.ObsMean{t};
         currentStd = Prob.ObsStd{t};
@@ -181,7 +189,8 @@ methods
         seed = int32(randi(2^30));
 
         % Call Python
-        result_list = py.brax_runner.run_episode( ...
+        runner = py.importlib.import_module('brax_runner');
+        result_list = runner.run_episode( ...
             int32(envRealIdx), ...
             params_matrix, ...
             int32(Prob.hiddenSize), ...
@@ -196,8 +205,9 @@ methods
         py_data = cell(result_list);
 
         scores = double(py_data{1});
-        Obj = -scores';
-        Con = zeros(size(x, 1), 1);
+        Obj(valid) = -scores';
+        % Save the transform used by this batch, before adding its observations.
+        Prob.PolicyNormalizer{t} = struct('mean', currentMean, 'std', currentStd);
 
         % --- Retrieve Batch Statistics ---
         batch_n = double(py_data{2});

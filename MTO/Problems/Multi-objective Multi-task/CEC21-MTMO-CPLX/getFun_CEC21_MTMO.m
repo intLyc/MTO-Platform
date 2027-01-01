@@ -54,18 +54,7 @@ switch gType
         x = rotationMatrix * x';
         x = x';
         %MSchwefel
-        prod1 = 0;
-        for i = 1:size(x, 2)
-            z = x(:, i) +4.209687462275036e+002;
-            if abs(z) <= 500
-                gz = z .* sin(abs(z).^0.5);
-            elseif z > 500
-                gz = (500 - mod(z, 500)) .* sin(abs(500 - mod(z, 500)).^0.5) - ((z - 500).^2) ./ (10000 * size(x, 2));
-            else
-                gz = (mod(abs(z), 500) - 500) .* sin(abs(500 - mod(abs(z), 500)).^0.5) - ((z + 500).^2) ./ (10000 * size(x, 2));
-            end
-            prod1 = prod1 + gz;
-        end
+        prod1 = schwefelSum(x);
         Gfunction = 418.9829 * size(x, 2) - prod1;
     case 'F15'
         x = x - repmat(shiftVector, size(x, 1), 1);
@@ -97,18 +86,7 @@ switch gType
         x1 = x1 .* (1000.0/100);
         x2 = x2 .* (5.12/100);
         %MSchwefel
-        prod1 = 0;
-        for i = 1:size(x1, 2)
-            z = x1(:, i) +4.209687462275036e+002;
-            if abs(z) <= 500
-                gz = z .* sin(abs(z).^0.5);
-            elseif z > 500
-                gz = (500 - mod(z, 500)) .* sin(abs(500 - mod(z, 500)).^0.5) - ((z - 500).^2) ./ (10000 * size(x1, 2));
-            else
-                gz = (mod(abs(z), 500) - 500) .* sin(abs(500 - mod(abs(z), 500)).^0.5) - ((z + 500).^2) ./ (10000 * size(x1, 2));
-            end
-            prod1 = prod1 + gz;
-        end
+        prod1 = schwefelSum(x1);
         Gfunction = 418.9829 * size(x1, 2) - prod1;
         %Rastrigin
         a = 10 * size(x2, 2);
@@ -189,7 +167,7 @@ switch gType
         %ScafferF6
         t = 0;
         for i = 1:n4
-            pSum = x4(:, i).^2 + x4(mod(i, n4) + 1).^2;
+            pSum = x4(:, i).^2 + x4(:, mod(i, n4) + 1).^2;
             t = 0.5 + ((sin(pSum.^0.5)).^2 - 0.5) ./ ((1 + 0.001 * pSum).^2);
             Gfunction = Gfunction + t;
         end
@@ -215,7 +193,7 @@ switch gType
         sum2 = sum(x1, 2);
         Gfunction = (abs(sum1.^2 - sum2.^2)).^0.5 + (0.5 * sum1 + sum2) ./ n1 + 0.5;
         %Discus
-        Gfunction = Gfunction + (10^6) .* (x2(:, 1).^2) + sum(x2(2:end).^2, 2);
+        Gfunction = Gfunction + (10^6) .* (x2(:, 1).^2) + sum(x2(:, 2:end).^2, 2);
         %ExGriewRosen
         x3(:, 1) = x3(:, 1) + 1;
         for i = 1:n3 - 1
@@ -223,7 +201,7 @@ switch gType
             t = 100 * (x3(:, i).^2 - x3(:, i + 1)).^2 + (x3(:, i) - 1).^2;
             Gfunction = Gfunction + (t.^2) ./ 4000 - cos(t) + 1;
         end
-        t = 100 * (x3(size(x3, 2)).^2 - x3(:, 1)).^2 + (x3(size(x3, 2)) - 1).^2;
+        t = 100 * (x3(:, end).^2 - x3(:, 1)).^2 + (x3(:, end) - 1).^2;
         Gfunction = Gfunction + (t.^2) ./ 4000 - cos(t) + 1;
         %Rastrigin
         a = 10 * size(x4, 2);
@@ -270,27 +248,28 @@ switch gType
             t = 100 * ((x3(:, i).^2 - x3(:, i + 1)).^2) + (x3(:, i) - 1).^2;
             Gfunction = Gfunction + (t.^2) ./ 4000 - cos(t) + 1;
         end
-        t = 100 * ((x3(size(x3, 2)).^2 - x3(:, 1)).^2) + (x3(size(x3, 2)) - 1).^2;
+        t = 100 * ((x3(:, end).^2 - x3(:, 1)).^2) + (x3(:, end) - 1).^2;
         Gfunction = Gfunction + (t.^2) ./ 4000 - cos(t) + 1;
         %MSchwefel
-        prod1 = 0;
-        for i = 1:size(x4, 2)
-            z = x4(:, i) +4.209687462275036e+002;
-            if abs(z) <= 500
-                gz = z .* sin(abs(z).^0.5);
-            elseif z > 500
-                gz = (500 - mod(z, 500)) .* sin(abs(500 - mod(z, 500)).^0.5) - ((z - 500).^2) ./ (10000 * n4);
-            else
-                gz = (mod(abs(z), 500) - 500) .* sin(abs(500 - mod(abs(z), 500)).^0.5) - ((z + 500).^2) ./ (10000 * n4);
-            end
-            prod1 = prod1 + gz;
-        end
+        prod1 = schwefelSum(x4);
         Gfunction = Gfunction + 418.9829 * n4 - prod1;
         %Ackley
         sum1 = sum(x5.^2, 2) ./ n5;
         sum2 = sum(cos(2 * pi .* x5) ./ n5, 2);
         Gfunction = Gfunction + (-20) * exp(-0.2 * sqrt(sum1)) - exp(sum2) + 20 +exp(1);
 end
+end
+
+function total = schwefelSum(x)
+% Each coordinate of each candidate can fall in a different branch.
+z = x + 4.209687462275036e+002;
+high = z > 500;
+low = z < -500;
+wrapped = z;
+wrapped(high) = 500 - mod(z(high), 500);
+wrapped(low) = mod(abs(z(low)), 500) - 500;
+penalty = max(abs(z) - 500, 0).^2 ./ (10000 * size(x, 2));
+total = sum(wrapped .* sin(sqrt(abs(wrapped))) - penalty, 2);
 end
 
 function F1Function = evalF1(x, f1Type)

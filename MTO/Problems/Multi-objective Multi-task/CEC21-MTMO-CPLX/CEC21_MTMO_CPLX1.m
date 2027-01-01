@@ -32,9 +32,9 @@ methods
         % circle
         optimum{1} = generateUniformPoints(N, M);
         optimum{1} = optimum{1} ./ repmat(sqrt(sum(optimum{1}.^2, 2)), 1, M);
-        % circle
-        optimum{2} = generateUniformPoints(N, M);
-        optimum{2} = optimum{2} ./ repmat(sqrt(sum(optimum{2}.^2, 2)), 1, M);
+        % concave
+        optimum{2}(:, 1) = linspace(0, 1, N)';
+        optimum{2}(:, 2) = 1 - optimum{2}(:, 1).^2;
     end
 end
 end

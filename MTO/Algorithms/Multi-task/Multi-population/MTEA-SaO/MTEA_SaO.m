@@ -75,7 +75,8 @@ methods
                 median_Obj(t) = median(parent.Objs); median_CV(t) = median(parent.CVs);
 
                 % Knowledge Transfer, only use for generate child
-                if Algo.TNum > 0 && mod(Algo.Gen - 1, Algo.SaGap) + 1 < (Algo.SaGap - Algo.Memory) && mod(Algo.Gen, Algo.TGap) == 0
+                if Prob.T > 1 && Algo.TNum > 0 && mod(Algo.Gen, Algo.TGap) == 0 && ...
+                        mod(Algo.Gen - 1, Algo.SaGap) + 1 < Algo.SaGap - Algo.Memory
                     transfer_pop = Algo.Transfer([population(1:t - 1), population(t + 1:end)]);
                     replace = randperm(length(parent), length(transfer_pop));
                     parent(replace) = transfer_pop;
@@ -110,8 +111,10 @@ methods
 
             succ = [succ; succ_iter]; fail = [fail; fail_iter];
             if size(succ, 1) > Algo.Memory * Prob.T
-                succ = succ(end - Algo.Memory * Prob.T:end, :);
-                fail = fail(end - Algo.Memory * Prob.T:end, :);
+                % Keep whole generations so each strided slice retains its task.
+                first = size(succ, 1) - Algo.Memory * Prob.T + 1;
+                succ = succ(first:end, :);
+                fail = fail(first:end, :);
             end
 
             % Update population size
@@ -145,7 +148,8 @@ methods
 
     function transfer_pop = Transfer(Algo, archive)
         % random transfer
-        for i = 1:Algo.TNum
+        % All tasks have Prob.N individuals and each parent slot is used once.
+        for i = 1:min(Algo.TNum, numel(archive{1}))
             rand_t = randi([1, length(archive)]);
             rand_p = randi([1, length(archive{rand_t})]);
             transfer_pop(i) = archive{rand_t}(rand_p);

@@ -53,14 +53,20 @@ methods
         Algo.NR = str2double(Parameter{5});
         Algo.MuC = str2double(Parameter{6});
         Algo.MuM = str2double(Parameter{7});
-        Algo.useDT = str2double(Parameter{8});
+        if numel(Parameter) >= 8
+            Algo.useDT = str2double(Parameter{8});
+        end
     end
 
     function run(Algo, Prob)
+        if Prob.T < 2 || Prob.N < 2 || any(Prob.M < 2) || any(Prob.M ~= Prob.M(1))
+            error('MToP:RVC_MTEA:InvalidProblem', ...
+                'RVC-MTEA needs at least two tasks, two parents and a common multi-objective space.');
+        end
         % Generate the weight vectors
         W = generateUniformPoints(Prob.N, max(Prob.M));
         N = size(W, 1);
-        DT = ceil(N / 10);
+        DT = max(2, ceil(N / 10));
 
         % Detect the neighbours of each solution
         B = pdist2(W, W);
@@ -73,7 +79,9 @@ methods
         archive = population;
         for t = 1:Prob.T
             % fill the archive to Prob.N
-            archive{t}(N + 1:Prob.N) = population{t}(1:Prob.N - N);
+            if N < Prob.N
+                archive{t}(N + 1:Prob.N) = population{t}(1 + mod(0:Prob.N - N - 1, N));
+            end
 
             Z{t} = min(population{t}.Objs, [], 1);
             Zall = min(Zall, Z{t});
@@ -119,15 +127,15 @@ methods
                     if rand() < Algo.TR
                         if Prob.D(t) < Prob.D(k)
                             search_dir = population{k}(j).SD(1:Prob.D(t)) ./ ...
-                                norm(population{k}(j).SD(1:Prob.D(t))) .* norm(population{t}(i).SD(1:Prob.D(t)));
+                                max(norm(population{k}(j).SD(1:Prob.D(t))), realmin) .* norm(population{t}(i).SD(1:Prob.D(t)));
                             search_dir(Prob.D(t) + 1:max(Prob.D)) = zeros(1, max(Prob.D) - Prob.D(t));
                         elseif Prob.D(t) > Prob.D(k)
                             search_dir = population{k}(j).SD(1:Prob.D(k));
                             search_dir(Prob.D(k) + 1:Prob.D(t)) = population{t}(i).SD(Prob.D(k) + 1:Prob.D(t));
-                            search_dir = search_dir ./ norm(search_dir) .* norm(population{t}(i).SD);
+                            search_dir = search_dir ./ max(norm(search_dir), realmin) .* norm(population{t}(i).SD);
                             search_dir(Prob.D(t) + 1:max(Prob.D)) = zeros(1, max(Prob.D) - Prob.D(t));
                         else
-                            search_dir = population{k}(j).SD ./ norm(population{k}(j).SD) .* norm(population{t}(i).SD);
+                            search_dir = population{k}(j).SD ./ max(norm(population{k}(j).SD), realmin) .* norm(population{t}(i).SD);
                         end
                         offspring.Dec = offspring.Dec + 2 * rand() * search_dir;
                         offspring.Dec = clipNormalizedDecisions(offspring.Dec);
@@ -144,9 +152,10 @@ methods
                             g_new = max(repmat(abs(offspring.Obj - Z{t}), length(P), 1) .* W(P, :), [], 2);
                         case 2
                             % Tchebycheff approach with normalization
-                            Zmax = max(population{t}.Objs, [], 1);
-                            g_old = max(abs(population{t}(P).Objs - repmat(Z{t}, length(P), 1)) ./ repmat(Zmax - Z{t}, length(P), 1) .* W(P, :), [], 2);
-                            g_new = max(repmat(abs(offspring.Obj - Z{t}) ./ (Zmax - Z{t}), length(P), 1) .* W(P, :), [], 2);
+                            span = max(population{t}.Objs, [], 1) - Z{t};
+                            span(span == 0) = 1;
+                            g_old = max(abs(population{t}(P).Objs - repmat(Z{t}, length(P), 1)) ./ repmat(span, length(P), 1) .* W(P, :), [], 2);
+                            g_new = max(repmat(abs(offspring.Obj - Z{t}) ./ (span), length(P), 1) .* W(P, :), [], 2);
                     end
                     CVO = offspring.CV;
                     CVP = population{t}(P).CVs;
@@ -173,9 +182,10 @@ methods
                             g_old = max(abs(population{t}.Objs - repmat(Z{t}, N, 1)) .* W, [], 2);
                             g_new = max(repmat(abs(candidate.Obj - Z{t}), N, 1) .* W, [], 2);
                         case 2
-                            Zmax = max(population{t}.Objs, [], 1);
-                            g_old = max(abs(population{t}.Objs - repmat(Z{t}, N, 1)) ./ repmat(Zmax - Z{t}, N, 1) .* W, [], 2);
-                            g_new = max(repmat(abs(candidate.Obj - Z{t}) ./ (Zmax - Z{t}), N, 1) .* W, [], 2);
+                            span = max(population{t}.Objs, [], 1) - Z{t};
+                            span(span == 0) = 1;
+                            g_old = max(abs(population{t}.Objs - repmat(Z{t}, N, 1)) ./ repmat(span, N, 1) .* W, [], 2);
+                            g_new = max(repmat(abs(candidate.Obj - Z{t}) ./ (span), N, 1) .* W, [], 2);
                     end
                     CVP = population{t}.CVs;
                     replace = find((g_old >= g_new & CVP == candidate.CV) | CVP > candidate.CV, Algo.NR);

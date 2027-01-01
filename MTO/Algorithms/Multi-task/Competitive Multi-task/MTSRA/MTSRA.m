@@ -54,6 +54,10 @@ methods
     end
 
     function run(Algo, Prob)
+        if Prob.T < 2 || Prob.N < 4
+            error('MToP:MTSRA:InvalidProblem', ...
+                'MTSRA requires at least two tasks and four individuals per task for distinct donors.');
+        end
         % Initialization
         population = initializePopulations(Algo, Prob, Individual_DE);
         RMP = Algo.RMP0 * ones(Prob.T, Prob.T);
@@ -150,8 +154,9 @@ methods
             end
 
             % calculate the reward
-            R_p = max((Obj_old - Obj_new) ./ (Obj_old), 0);
-            R_b = max((min([best_g.Obj]) - min(Obj_new)) / min([best_g.Obj]), 0);
+            R_p = max((Obj_old - Obj_new) ./ max(abs(Obj_old), eps), 0);
+            bestOld = min([best_g.Obj]);
+            R_b = max((bestOld - min(Obj_new)) / max(abs(bestOld), eps), 0);
             % The main task
             HR(k, HR_idx(k)) = Algo.Alpha * R_b + (1 - Algo.Alpha) * (sum(R_p) / length(R_p));
             % The communicate task

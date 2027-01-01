@@ -40,6 +40,10 @@ methods
     end
 
     function run(Algo, Prob)
+        if Prob.T < 2 || Prob.N < 4
+            error('MToP:MTDE_MKTA:InvalidProblem', ...
+                'MTDE-MKTA requires at least two tasks and four individuals per task for distinct donors.');
+        end
         % Initialization
         population = initializePopulations(Algo, Prob, Individual_MKTA);
         for t = 1:Prob.T

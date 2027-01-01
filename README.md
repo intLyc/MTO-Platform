@@ -1,5 +1,8 @@
 # Multitask Optimization Platform (MToP)
 
+> [!TIP]
+> We also provide **[pyemt](https://github.com/intLyc/pyemt)**, a pure Python version of MToP. See the [supported algorithms and benchmarks](https://github.com/intLyc/pyemt/blob/main/docs/implementations.md).
+
 [![](https://img.shields.io/badge/Download-Latest-green)](https://github.com/intLyc/MTO-Platform/archive/refs/heads/master.zip)
 [![](https://img.shields.io/badge/Release-v2.0-orange)](#release-highlights-of-mtop-v20)
 [![](https://img.shields.io/badge/Matlab-%3E%3DR2022b-blue)](#mto-platform)

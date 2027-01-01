@@ -79,7 +79,7 @@ methods
             mStep{t} = 0; % mean sample step
             numExS{t} = []; % external sample number memory
             sucExS{t} = []; % external sample success number memory
-            tau(t) = Algo.tau0; % external sample number
+            tau(t) = Algo.tau0 * (Prob.T > 1); % external sample number
             record_tau{t} = tau(t);
         end
         rank = {};
@@ -87,8 +87,9 @@ methods
         while Algo.notTerminated(Prob, sample)
             %% Sample new solutions
             oldsample = sample;
-            sample{t} = sample{t}(1:lambda);
             for t = 1:Prob.T
+                % Discard the previous external samples before computing this task's step.
+                sample{t} = sample{t}(1:lambda);
                 for i = 1:lambda
                     sample{t}(i).Dec = mDec{t} + sigma{t} * (B{t} * (D{t} .* randn(n, 1)))';
                 end
@@ -97,6 +98,7 @@ methods
 
             %% Sample external solutions
             for t = 1:Prob.T
+                if Prob.T == 1, continue; end
                 % Select auxiliary task
                 idx = 1:Prob.T; idx(t) = [];
                 k = idx(randi(end));
@@ -110,7 +112,7 @@ methods
                         % Optimal domain knowledge-guided external sampling (DoS)
                         sample_k = mDec{k} + sigma{k} * (B{k} * (D{k} .* randn(n, 1)))';
                         vec = (sample_k - mDec{t});
-                        if norm(vec) < mStep{t}
+                        if norm(vec) <= mStep{t}
                             sample{t}(i).Dec = sample_k;
                         else
                             uni_vec = vec ./ norm(vec);
@@ -118,8 +120,9 @@ methods
                         end
                     else
                         % Function shape knowledge-guided external sampling (SaS)
-                        idx = 1:mu; idx(randi(end)) = [];
-                        vec = mean(oldsample{k}(rank{k}(idx)).Decs);
+                        idx = 1:mu;
+                        if mu > 1, idx(randi(end)) = []; end
+                        vec = mean(oldsample{k}(rank{k}(idx)).Decs, 1);
                         vec = (vec - mDec{k}) ./ sigma{k};
                         sample{t}(i).Dec = mDec{t} + sigma{t} * (B{t} * (D{t} .* (B{k}' * (D{k}.^-1 .* vec'))))';
                     end
@@ -135,7 +138,7 @@ methods
                 sucExS{t}(Algo.Gen) = length(find(rank{t}(1:mu) > lambda));
 
                 % Negative transfer mitigation
-                if mod(Algo.Gen, Algo.adjGap) == 0
+                if Prob.T > 1 && mod(Algo.Gen, Algo.adjGap) == 0
                     numAll = sum(numExS{t}(Algo.Gen - Algo.adjGap + 1:Algo.Gen));
                     sucAll = sum(sucExS{t}(Algo.Gen - Algo.adjGap + 1:Algo.Gen));
 

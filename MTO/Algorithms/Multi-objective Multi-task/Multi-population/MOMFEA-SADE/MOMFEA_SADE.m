@@ -92,8 +92,8 @@ methods
     function offspring = Generation(Algo, population, Best, DE_Pool, t)
         other_task = 1:length(population);
         other_task(other_task == t) = [];
-        for t = 1:length(population)
-            pop_Dec{t} = population{t}.Decs;
+        for k = 1:length(population)
+            pop_Dec{k} = population{k}.Decs;
         end
 
         x1_task = other_task(randi(length(other_task)));
@@ -166,9 +166,15 @@ methods
     end
 
     function TransferredDec = domainAdaption(Algo, TDecs, ODecs, x)
+        % Identical donors have no principal directions to align.
+        if all(ODecs == ODecs(1, :), 'all')
+            TransferredDec = ODecs(x, :);
+            return;
+        end
         dim = size(ODecs, 2);
-        coeff_t = pca(TDecs, 'NumComponents', dim * 0.5);
-        coeff_o = pca(ODecs, 'NumComponents', dim * 0.5);
+        width = min([max(1, floor(dim / 2)), size(TDecs, 1) - 1, size(ODecs, 1) - 1]);
+        coeff_t = pca(TDecs, 'NumComponents', width);
+        coeff_o = pca(ODecs, 'NumComponents', width);
 
         orth_coeff_t = orth(coeff_t);
         orth_coeff_o = orth(coeff_o);
@@ -180,7 +186,11 @@ methods
         max_v = max(max(o_pca_sa_re));
         min_v = min(min(o_pca_sa_re));
 
-        TransferredDec = (o_pca_sa_re(x, :) - min_v) ./ (max_v - min_v);
+        if max_v - min_v <= eps
+            TransferredDec = ODecs(x, :);
+        else
+            TransferredDec = (o_pca_sa_re(x, :) - min_v) ./ (max_v - min_v);
+        end
     end
 end
 end

@@ -86,6 +86,7 @@ methods
         end
         vx = x; % virtual x for adaptive transfer control
         vS = S; % virtual S for adaptive transfer control
+        vC = C; % Allow a virtual comparison in the first generation.
         rho = Algo.rho0 * ones(1, Prob.T); % utilization factor
         alpha = Algo.alpha0 * ones(1, Prob.T); % transfer rate
 
@@ -136,6 +137,7 @@ methods
             for t = 1:Prob.T
                 tGx = Gx(:, t);
                 tGS = GS(:, t);
+                oldDec = x(:, t); % Both updates start at the current task mean.
 
                 % compute virtual parameter for adaptive transfer control
                 if mod(Algo.Gen + 1, Algo.adjGap) == 0
@@ -150,7 +152,7 @@ methods
                     vpc{t} = (1 - cc{t}) * pc{t} + hsig * sqrt(cc{t} * (2 - cc{t}) * mueff) * (vx(:, t) - oldDec) / sigma{t};
                     % Update covariance matrix
                     delta = (1 - hsig) * cc{t} * (2 - cc{t});
-                    vC{t} = (1 - ccov{t}) * C{t} + (ccov{t} / mueff) * (pc{t}.^2 + delta * C{t}) + ccov{t} * (1 - 1 / mueff) * vS(:, t).^2;
+                    vC{t} = (1 - ccov{t}) * C{t} + (ccov{t} / mueff) * (vpc{t}.^2 + delta * C{t}) + ccov{t} * (1 - 1 / mueff) * vS(:, t).^2;
                 end
 
                 % transfer task-averaged natural gradient
@@ -159,7 +161,6 @@ methods
                     tGS = tGS + rho(t) * TaGS;
                 end
 
-                oldDec = x(:, t);
                 % update distribution parameter
                 dx = etax(t) * S(:, t) .* tGx;
                 x(:, t) = x(:, t) + dx;

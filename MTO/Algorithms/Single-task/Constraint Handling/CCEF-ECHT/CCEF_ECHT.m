@@ -70,6 +70,10 @@ methods
     end
 
     function run(Algo, Prob)
+        if Prob.N < 5
+            error('MToP:CCEF_ECHT:InvalidProblem', ...
+                'CCEF-ECHT requires at least five individuals per task for distinct donors.');
+        end
         % Initialization
         population_temp = initializePopulations(Algo, Prob, Individual_DE44);
         for ch = 1:Algo.CHNum

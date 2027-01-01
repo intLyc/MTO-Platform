@@ -38,10 +38,16 @@ methods
     function Algo = setParameter(Algo, Parameter)
         Algo.Tau = str2double(Parameter{1});
         Algo.TRC0 = str2double(Parameter{2});
-        Algo.BoundType = str2double(Parameter{3});
+        if numel(Parameter) >= 3
+            Algo.BoundType = str2double(Parameter{3});
+        end
     end
 
     function run(Algo, Prob)
+        if Prob.T < 2 || Prob.N < 6 || mod(Prob.N, 2) ~= 0
+            error('MToP:MTEA_DCK:InvalidProblem', ...
+                'MTEA-DCK requires at least two tasks and an even population of at least six per task.');
+        end
         % Initialization
         population = initializePopulations(Algo, Prob, Individual_DCK);
         Fitness = cell(1, Prob.T);

@@ -46,6 +46,10 @@ properties (Access = public)
     initSigmaScale = {};
 end
 
+properties (Hidden, SetAccess = private)
+    PolicyNormalizer = {};
+end
+
 methods
     function Prob = MaT_Gym(varargin)
         Prob = Prob@Problem(varargin);
@@ -93,6 +97,7 @@ methods
 
         Prob.T = length(taskNames);
         Prob.initSolutionMean = cell(1, Prob.T);
+        Prob.PolicyNormalizer = cell(1, Prob.T);
 
         Prob.ObsMean = cell(1, Prob.T);
         Prob.ObsStd = cell(1, Prob.T);
@@ -186,9 +191,11 @@ methods
 
     function [Obj, Con] = evaluate(Prob, x, t)
         dim = Prob.D(t);
-        if any(isnan(x(:, 1:dim)))
-            Obj = inf(size(x, 1), 1); Con = zeros(size(x, 1), 1); return;
-        end
+        % Keep invalid policies out of both sampling and observation statistics.
+        valid = all(isfinite(x(:, 1:dim)), 2);
+        Obj = inf(size(x, 1), 1);
+        Con = zeros(size(x, 1), 1);
+        if ~any(valid), return; end
 
         % --- Generate Seed in MATLAB ---
         % Generates a large random integer to seed Python's RNG.
@@ -196,11 +203,13 @@ methods
         currentSeed = int32(randi(2^31 - 1));
 
         % Pass Seed to Python
-        [Obj, batch_n, batch_mean, batch_m2] = TaskWrapper(t, x, dim, ...
+        [scores, batch_n, batch_mean, batch_m2] = TaskWrapper(t, x(valid, 1:dim), ...
             Prob.hiddenSize, Prob.hiddenLayers, Prob.numRollouts, ...
             Prob.ObsMean{t}, Prob.ObsStd{t}, currentSeed);
+        Obj(valid) = scores;
 
-        Con = zeros(size(x, 1), 1);
+        % ReEvalBest compares every candidate using the same frozen transform.
+        Prob.PolicyNormalizer{t} = struct('mean', Prob.ObsMean{t}, 'std', Prob.ObsStd{t});
 
         % Update Welford Statistics
         if batch_n > 0
@@ -229,15 +238,17 @@ methods
 end
 end
 
-function [Obj, batch_n, batch_mean, batch_m2] = TaskWrapper(taskIdx, x, dim, hiddenSize, hiddenLayers, numRollouts, meanVec, stdVec, seed)
+function [Obj, batch_n, batch_mean, batch_m2] = TaskWrapper(taskIdx, x, hiddenSize, hiddenLayers, numRollouts, meanVec, stdVec, seed)
 % TaskWrapper: Passes parameters AND seed to Python.
 
-params_matrix = py.numpy.array(x(:, 1:dim), dtype = py.numpy.float32);
+% MATLAB row vectors arrive as rank-one arrays for a single policy.
+params_matrix = py.numpy.array(x, dtype = py.numpy.float32, ndmin = int32(2));
 mean_py = py.numpy.array(meanVec, dtype = py.numpy.float32);
 std_py = py.numpy.array(stdVec, dtype = py.numpy.float32);
 
 % Call Python with Seed
-result_list = py.gym_runner.run_episode( ...
+runner = py.importlib.import_module('gym_runner');
+result_list = runner.run_episode( ...
     int32(taskIdx - 1), ...
     params_matrix, ...
     int32(hiddenSize), ...

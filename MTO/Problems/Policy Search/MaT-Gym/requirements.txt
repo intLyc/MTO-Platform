@@ -3,3 +3,4 @@ numpy
 swig
 gymnasium[box2d,mujoco]
 scipy
+imageio

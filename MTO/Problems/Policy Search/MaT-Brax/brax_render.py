@@ -230,7 +230,7 @@ def process_algorithm(algo_name):
     print(f"\n=== Processing Algorithm: {algo_name} ({len(dec_files)} files) ===")
 
     # 1. Load all trial data in advance
-    loaded_trials = []
+    trials_by_env = {}
     print("  Loading .mat files...")
     for dec_path in dec_files:
         match = re.search(r"_Dec_(\d{8}_\d{6})\.mat$", dec_path)
@@ -247,65 +247,34 @@ def process_algorithm(algo_name):
             continue
 
         try:
-            dec_data = scipy.io.loadmat(dec_path)
-            norm_data = scipy.io.loadmat(norm_path)
-            loaded_trials.append(
-                {
-                    "ts": timestamp,
-                    "dec": dec_data["Dec"],
-                    "norm": norm_data["normalizer"],
-                }
-            )
-        except Exception:
+            decisions = scipy.io.loadmat(dec_path)["Dec"]
+            normalizers = scipy.io.loadmat(norm_path)["normalizer"].ravel()
+        except Exception as exc:
+            print(f"Skipping {dec_path}: {exc}")
+            continue
+        if decisions.ndim != 2 or len(decisions) != len(normalizers):
+            print(f"Skipping mismatched decisions and normalizers in {dec_path}")
             continue
 
-    if not loaded_trials:
+        # Row positions can differ between trials. Compare only like environments.
+        for params, task in zip(decisions, normalizers):
+            if "name" not in (task.dtype.names or ()):
+                continue
+            env_name = get_clean_env_name(task["name"])
+            trials_by_env.setdefault(env_name, []).append((timestamp, params, task))
+
+    if not trials_by_env:
         print("  No valid trials loaded.")
         return
 
-    # Find the maximum task count across all loaded Dec arrays
-    max_tasks = 0
-    for trial in loaded_trials:
-        if trial["dec"].ndim > 0:
-            max_tasks = max(max_tasks, trial["dec"].shape[0])
-
-    print(f"  Max tasks detected: {max_tasks}")
-
-    # 2. Find the best trial for each task
     os.makedirs(output_dir, exist_ok=True)
-
-    for t_idx in range(max_tasks):
+    for t_idx, (env_name, trials) in enumerate(trials_by_env.items()):
         best_avg_reward = -float("inf")
         best_trial_info = None
 
-        task_env_name = "unknown"  # Environment name for logging
-
         # --- Phase A: Evaluate all saved trials ---
-        for trial in loaded_trials:
-            # Read the current task's data from this trial, skipping invalid entries
+        for timestamp, row, task_struct in trials:
             try:
-                dec_matrix = trial["dec"]
-                normalizers = trial["norm"]
-
-                # Check that this trial includes the current task
-                n_tasks_in_file = dec_matrix.shape[0]
-                if t_idx >= n_tasks_in_file:
-                    continue
-
-                # Get the task's normalizer
-                if normalizers.ndim == 2:
-                    if normalizers.shape[0] == 1:
-                        task_struct = normalizers[0, t_idx]
-                    else:
-                        task_struct = normalizers[t_idx, 0]
-                else:
-                    task_struct = normalizers[t_idx]
-
-                # Extract the environment name
-                raw_name = task_struct["name"]
-                env_name = get_clean_env_name(raw_name)
-                task_env_name = env_name  # Update the name used for logging
-
                 # Extract the observation mean and standard deviation
                 obs_mean = sanitize_numeric_array(task_struct["mean"])
                 obs_std = sanitize_numeric_array(task_struct["std"])
@@ -321,7 +290,7 @@ def process_algorithm(algo_name):
                     n_layers = DEFAULT_NUM_LAYERS
 
                 # Extract the policy parameters
-                params = sanitize_numeric_array(dec_matrix[t_idx, :])
+                params = sanitize_numeric_array(row)
                 params = params[~np.isnan(params)]
 
                 # Evaluate the policy without rendering
@@ -340,7 +309,7 @@ def process_algorithm(algo_name):
                 if avg_rew > best_avg_reward:
                     best_avg_reward = avg_rew
                     best_trial_info = {
-                        "ts": trial["ts"],
+                        "ts": timestamp,
                         "env": env_name,
                         "params": params,
                         "mean": obs_mean,
@@ -350,7 +319,7 @@ def process_algorithm(algo_name):
                     }
 
             except Exception as e:
-                # print(f"    Warning: Error evaluating trial {trial['ts']} task {t_idx}: {e}")
+                print(f"    Skipping trial {timestamp} for {env_name}: {e}")
                 continue
 
         # --- Phase B: Render the best trial ---

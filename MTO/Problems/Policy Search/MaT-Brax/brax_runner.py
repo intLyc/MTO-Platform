@@ -3,8 +3,9 @@ import os
 # ---------------------------------------------------------
 # 1. JAX Configuration for CPU Usage
 # ---------------------------------------------------------
-cpu_cores = os.cpu_count()
-os.environ["XLA_FLAGS"] = f"--xla_force_host_platform_device_count={cpu_cores}"
+os.environ.setdefault(
+    "XLA_FLAGS", f"--xla_force_host_platform_device_count={os.cpu_count() or 1}"
+)
 
 import jax
 import jax.numpy as jnp
@@ -207,9 +208,8 @@ def make_eval_function(env, hidden_size, max_steps, num_layers, use_pmap=False):
         )
         return new_carry, None
 
-    def eval_chunk(rng_key, chunk_params, obs_mean, obs_std, valid_rollouts):
+    def eval_chunk(rng_batch, chunk_params, obs_mean, obs_std, valid_rollouts):
         count = chunk_params.shape[0]
-        rng_batch = jax.random.split(rng_key, count)
         init_states = jax.vmap(env.reset)(rng_batch)
         init_rewards = jnp.zeros(count)
 
@@ -278,7 +278,7 @@ def run_episode(
         params_flat = params_np
 
     total_needed = params_flat.shape[0]
-    n_devices = len(jax.devices())
+    n_devices = jax.local_device_count()
     use_pmap = n_devices > 1
 
     # 2. Padding logic for multi-device PMAP
@@ -313,11 +313,13 @@ def run_episode(
         JIT_CACHE[cache_key] = eval_func
 
     # 4. Execute
-    rng_base = jax.random.PRNGKey(int(seed))
+    # Assign reset keys in rollout order before padding or sharding. Moving a
+    # policy to a different device must not change its initial state.
+    rng_input = jax.random.split(jax.random.PRNGKey(int(seed)), total_needed)
     if use_pmap:
-        rng_input = jax.random.split(rng_base, n_devices)
-    else:
-        rng_input = rng_base
+        if pad_len:
+            rng_input = jnp.pad(rng_input, ((0, pad_len), (0, 0)), mode="edge")
+        rng_input = rng_input.reshape(n_devices, batch_per_device, -1)
 
     # Batches with different amounts of padding can share the same compiled shape.
     valid_rollouts = np.arange(total_needed + pad_len) < total_needed

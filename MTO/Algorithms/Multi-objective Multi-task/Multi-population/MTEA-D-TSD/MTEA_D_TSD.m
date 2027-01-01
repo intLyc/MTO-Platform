@@ -67,7 +67,8 @@ methods
         for t = 1:Prob.T
             % Generate the weight vectors
             [W{t}, N(t)] = generateUniformPoints(Prob.N, Prob.M(t));
-            DT(t) = ceil(N(t) / 10);
+            % Both local variation operators sample two neighbors.
+            DT(t) = max(2, ceil(N(t) / 10));
 
             % Detect the neighbours of each solution
             B{t} = pdist2(W{t}, W{t});
@@ -116,15 +117,21 @@ methods
 
                     flag = false;
                     if trans_flag && rand() < population{t}(i).TR
-                        flag = true;
                         % select a search-direction-neighbor
                         idx = randi(DT(t));
                         selected = SD_B{t, i}(idx, :);
                         k = selected(1); j = selected(2);
-                        % search-direction transfer
-                        sd = population{k}(j).SD ./ norm(population{k}(j).SD) .* norm(population{t}(i).SD);
-                        offspring = Algo.Transfer(population{t}(i), sd);
-                    else
+                        % Use ordinary variation until both directions exist.
+                        direction = population{k}(j).SD;
+                        sourceNorm = norm(direction);
+                        targetNorm = norm(population{t}(i).SD);
+                        if sourceNorm > 0 && targetNorm > 0
+                            flag = true;
+                            sd = direction ./ sourceNorm .* targetNorm;
+                            offspring = Algo.Transfer(population{t}(i), sd);
+                        end
+                    end
+                    if ~flag
                         if rand() < 0.5
                             offspring = Algo.Generation(population{t}([i, P(1:2)]));
                         else
@@ -184,12 +191,21 @@ methods
 
     function [k, jj] = SourceSelect(Algo, self_sd, population, T, N)
         % Source search-direction-neighbor selection based on cosine similarity
-        index = [];
+        index = zeros(Algo.SNum, 2);
+        cosine_sim = -inf(1, Algo.SNum);
+        targetNorm = norm(self_sd);
         for i = 1:Algo.SNum
             index(i, 1) = randi(T);
             index(i, 2) = randi(N(index(i, 1)));
             search_dir = population{index(i, 1)}(index(i, 2)).SD;
-            cosine_sim(i) = dot(self_sd, search_dir) / (norm(self_sd) * norm(search_dir));
+            sourceNorm = norm(search_dir);
+            if sourceNorm > 0
+                if targetNorm > 0
+                    cosine_sim(i) = dot(self_sd, search_dir) / (targetNorm * sourceNorm);
+                else
+                    cosine_sim(i) = 0;
+                end
+            end
         end
         cosine_sim(cosine_sim == 1) = -1;
         [~, idx] = max(cosine_sim);

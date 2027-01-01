@@ -254,7 +254,7 @@ for i = 1:numel(items)
     if isfield(values,'Name'), values = rmfield(values,'Name'); end
     if strcmp(key,'Algorithms')
         if isfield(entry,'Para') && ~isempty(entry.Para)
-            values.Para = parameterKey(entry.Para);
+            values.Para = algorithmKey(entry.Para,values);
         end
     else
         points = LegacyHV.mergePoints(entry);
@@ -310,6 +310,27 @@ end
 function value = normalizeName(value)
 if ischar(value) || isStringScalar(value)
     value = lower(strrep(strtrim(char(value)),'-','_'));
+end
+end
+
+function key = algorithmKey(pairs,settings)
+key = parameterKey(pairs);
+if ~isfield(settings,'Parameters') || ~iscell(key) || size(key,1) ~= 2, return; end
+saved = settings.Parameters;
+if ~iscell(saved) || size(saved,1) ~= 2, return; end
+% ExperimentParameters can retain more digits than the num2str display
+% in Para. Use them only when the saved scalar explains that exact display.
+for k = 1:size(key,2)
+    name = key{1,k};
+    shown = key{2,k};
+    if ~ischar(name) || ~isnumeric(shown) || ~isscalar(shown), continue; end
+    j = find(strcmp(name,saved(1,:)));
+    if ~isscalar(j), continue; end
+    exact = saved{2,j};
+    if isnumeric(exact) && isscalar(exact) && isreal(exact) && isfinite(exact) && ...
+            exact ~= shown && str2double(num2str(exact)) == shown
+        key{2,k} = exact;
+    end
 end
 end
 

@@ -75,10 +75,11 @@ methods
             fail_iter = zeros(Prob.T, STNum);
             for t = 1:Prob.T
                 parent = population{t};
-                median_Obj{t} = median(parent.Objs); median_CV(t) = median(parent.CVs);
+                median_Obj{t} = median(parent.Objs, 1); median_CV(t) = median(parent.CVs);
 
                 % Knowledge Transfer, only use for generate child
-                if Algo.TNum > 0 && mod(Algo.Gen - 1, Algo.SaGap) + 1 < (Algo.SaGap - Algo.Memory) && mod(Algo.Gen, Algo.TGap) == 0
+                if Prob.T > 1 && Algo.TNum > 0 && mod(Algo.Gen, Algo.TGap) == 0 && ...
+                        mod(Algo.Gen - 1, Algo.SaGap) + 1 < Algo.SaGap - Algo.Memory
                     transfer_pop = Algo.Transfer([population(1:t - 1), population(t + 1:end)]);
                     replace = randperm(length(parent), length(transfer_pop));
                     parent(replace) = transfer_pop;
@@ -107,17 +108,21 @@ methods
                             population{t}(STIdx) = Selection_SPEA2(pop_temp, length(STIdx));
                     end
 
-                    succ_iter(t, st) = sum(population{t}(STIdx).CVs < median_CV(t) | ...
-                        (population{t}(STIdx).CVs == median_CV(t) & any(population{t}(STIdx).Objs < median_Obj{t})), 'all');
-                    fail_iter(t, st) = sum(population{t}(STIdx).CVs > median_CV(t) | ...
-                        (population{t}(STIdx).CVs == median_CV(t) & all(population{t}(STIdx).Objs > median_Obj{t})), 'all');
+                    cv = population{t}(STIdx).CVs;
+                    obj = population{t}(STIdx).Objs;
+                    succ_iter(t, st) = sum(cv < median_CV(t) | ...
+                        (cv == median_CV(t) & any(obj < median_Obj{t}, 2)));
+                    fail_iter(t, st) = sum(cv > median_CV(t) | ...
+                        (cv == median_CV(t) & all(obj > median_Obj{t}, 2)));
                 end
             end
 
             succ = [succ; succ_iter]; fail = [fail; fail_iter];
             if size(succ, 1) > Algo.Memory * Prob.T
-                succ = succ(end - Algo.Memory * Prob.T:end, :);
-                fail = fail(end - Algo.Memory * Prob.T:end, :);
+                % Keep whole generations so each strided slice retains its task.
+                first = size(succ, 1) - Algo.Memory * Prob.T + 1;
+                succ = succ(first:end, :);
+                fail = fail(first:end, :);
             end
 
             % Update population size
@@ -151,7 +156,8 @@ methods
 
     function transfer_pop = Transfer(Algo, archive)
         % random transfer
-        for i = 1:Algo.TNum
+        % All tasks have Prob.N individuals and each parent slot is used once.
+        for i = 1:min(Algo.TNum, numel(archive{1}))
             rand_t = randi([1, length(archive)]);
             rand_p = randi([1, length(archive{rand_t})]);
             transfer_pop(i) = archive{rand_t}(rand_p);

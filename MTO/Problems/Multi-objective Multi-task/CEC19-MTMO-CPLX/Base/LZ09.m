@@ -23,22 +23,21 @@ methods
     function [beta] = psfunc(obj, x, x1, css) %其中type 是ltype
         %x  : 分好奇偶的决策变量    x1:决策变量的第一维
         %obj.dim：个体维度   obj.ltype：函数类型 ，css：class of index ;  xective_num：目标数
+        % Recover original variable indices from the group used by objectiveFunction.
+        if obj.ltype == 25
+            first = [4, 2, 3];
+            qq = first(css):3:obj.dim;
+        elseif css == 1
+            qq = 3:2:obj.dim;
+        else
+            qq = 2:2:obj.dim;
+        end
         if (obj.ltype == 21)
-            if mod(size(x, 2), 2) == 0
-                qq = [3:2:obj.dim];
-            else
-                qq = [2:2:obj.dim];
-            end
             x = 2 .* (x - 0.5);
             beta = x - x1.^(0.5 .* (obj.dim + 3 .* qq - 8) ./ (obj.dim - 2));
         end
 
         if (obj.ltype == 22)
-            if mod(size(x, 2), 2) == 0
-                qq = [3:2:obj.dim];
-            else
-                qq = [2:2:obj.dim];
-            end
             x = 2 .* (x - 0.5);
             theta = sin(6 * pi * x1 + (pi .* qq) ./ obj.dim);
             beta = x - theta;
@@ -46,11 +45,6 @@ methods
 
         if obj.ltype == 23
 
-            if mod(size(x, 2), 2) == 0
-                qq = [3:2:obj.dim];
-            else
-                qq = [2:2:obj.dim];
-            end
             theta = 6 * pi * x1 + (pi .* qq) ./ obj.dim;
             ra = 0.8 * x1;
             x = 2 .* (x - 0.5);
@@ -63,11 +57,6 @@ methods
         end
 
         if obj.ltype == 24
-            if mod(size(x, 2), 2) == 0
-                qq = [3:2:obj.dim];
-            else
-                qq = [2:2:obj.dim];
-            end
             theta = 6 * pi * x1 + (pi .* qq) ./ obj.dim;
             ra = 0.8 * x1;
             x = 2 .* (x - 0.5);
@@ -81,11 +70,6 @@ methods
         if obj.ltype == 25
             rho = 0.8;
             phi = pi * x1;
-            if mod(size(x, 2), 2) == 0
-                qq = [3:2:obj.dim];
-            else
-                qq = [2:2:obj.dim];
-            end
             theta = 6 * pi * x1 + (pi .* qq) ./ obj.dim;
             x = 2 .* (x - 0.5);
             if css == 1
@@ -98,11 +82,6 @@ methods
         end
 
         if obj.ltype == 26
-            if mod(size(x, 2), 2) == 0
-                qq = [3:2:obj.dim];
-            else
-                qq = [2:2:obj.dim];
-            end
             theta = 6 * pi * x1 + (pi .* qq) ./ obj.dim;
             ra = 0.3 * x1 .* (x1 .* cos(4 .* theta) + 2);
             x = 2 .* (x - 0.5);
@@ -141,7 +120,7 @@ methods
                     alpha(:, 2) = 1 - x(:, 1).^2;
                 case 23
                     alpha(:, 1) = x(:, 1);
-                    alpha(:, 2) = 1 - sqrt(x(:, 1)) - x(:, 1) * sin(10 * x(:, 1).^2 * pi);
+                    alpha(:, 2) = 1 - sqrt(x(:, 1)) - x(:, 1) .* sin(10 * x(:, 1).^2 * pi);
                 case 24
                     alpha(:, 1) = x(:, 1);
                     alpha(:, 2) = 1 - x(:, 1) - 0.05 * sin(4 * pi * x(:, 1));
@@ -171,7 +150,7 @@ methods
     function beta = betaFunction(oddEven_x, obj)
         %input: oddEven_x : 此时只是传入奇数维或者偶数维的决策变量，其中奇数维不包含第一维
         %output : beta：计算出的累加和部分，只是累加的部分不同 obj.dtype的值不同
-        beta = zeros(size(oddEven_x, 1));
+        beta = zeros(size(oddEven_x, 1), 1);
         dim = size(oddEven_x, 2);
         switch obj.dtype
             case 1
@@ -189,16 +168,10 @@ methods
                 beta = beta + dim;
                 beta = 2 * beta / dim;
             case 4
-                sum1 = 0;
-                prod = 1;
-                oddEven_x1 = oddEven_x; %oddEven_x :计算累加   oddEven_x1：计算累乘
-                sum1 = sum((2 .* oddEven_x).^2, 2);
-                a = [1:dim];
-                a = sqrt(a);
-                prod = cos(10 * pi * (2 .* oddEven_x1) ./ a);
-                prod = cumprod(prod);
-                a = prod(end);
-                beta = 2 * (sum1 - 2 * a + 2) / dim;
+                scaled = 2 .* oddEven_x;
+                sum1 = sum(scaled.^2, 2);
+                terms = cos(10 * pi * scaled ./ sqrt(1:dim));
+                beta = 2 * (sum1 - 2 * prod(terms, 2) + 2) / dim;
         end
 
     end
@@ -232,7 +205,7 @@ methods
                 c = psfunc(obj, J3, x(:, 1), 3);
                 % 奇数复制给A ,偶数复制给B
                 a = [a, c(:, 1:2:end)];
-                b = [b, b(:, 2:2:end)];
+                b = [b, c(:, 2:2:end)];
                 g = betaFunction(a, obj);
                 h = betaFunction(b, obj);
                 alpha1 = alphaFunction(obj, x);

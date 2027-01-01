@@ -14,7 +14,7 @@
 
 ### Python Environment
 
-1. Ensure you have Python 3.8+ installed.
+1. Use a Python version supported by MATLAB and Gymnasium. The bridge has been tested with Python 3.11 and Gymnasium 1.2.2.
 2. Install the required dependencies:
     ```bash
     pip install -r requirements.txt
@@ -33,32 +33,39 @@ To allow MATLAB to call the Python scripts, you must configure the Python interp
     Run the following commands in the MATLAB Command Window:
     ```matlab
     % Replace with your actual path
-    py_path = 'C:\Path\To\Your\Python\python.exe'; 
+    py_path = 'C:\Path\To\Your\Python\python.exe';
     % Configure pyenv
-    pyenv('Version', py_path);
+    pyenv('Version', py_path, 'ExecutionMode', 'OutOfProcess');
     % Verify configuration
     pe = pyenv;
     fprintf('Using Python version %s\n', pe.Version);
     ```
 
-## Save Trained Policies
+## Saving trained policies
 
-The shared `HandlePolicySearchResult.m` utility in the parent `Policy Search` directory handles progress output and final policy saving for both `MaT_Gym` and `MaT_Brax` problems. The current MToP `Algorithm` base class already calls it, so no additional modification is required when using the provided base class.
-
-For an older or customized `Algorithm` base class, add the following call near the end of `notTerminated`, after the generation state and status callback have been updated:
+Call `HandlePolicySearchResult` explicitly on the live objects as soon as
+the run finishes. Keep the default incumbent reevaluation enabled. The
+following example uses a small budget for one update.
 
 ```matlab
-drawnow('limitrate');
-Algo.Check_Status_Fn();
-
-HandlePolicySearchResult(Algo, Prob);
+mto_setup
+prob = MaT_Gym();
+prob.N = 2;
+prob.numRollouts = 1;
+prob.maxFE = prob.T * prob.N;
+algo = sep_MES_RET();
+parRun(algo, prob, 2333);
+[decFile, normFile] = HandlePolicySearchResult(algo, prob);
 ```
 
-Ensure the MToP directories, including `MTO/Problems/Policy Search`, are on the MATLAB path. The helper safely returns without doing anything for unrelated problem classes.
+The default directory is `Data/<AlgorithmName>` under this problem's
+folder. Pass a directory as the third argument to change it. Use separate
+directories for concurrent writers. Keep the two MAT files together.
 
-During a `MaT_Gym` run, the helper prints the best reward found for each task. When `Algo.FE >= Prob.maxFE`, it saves:
+- `Dec` holds the real-valued policy weights with NaN padding.
+- `normalizer` holds the environment name, network dimensions and the
+  observation mean and standard deviation used to evaluate the weights.
 
-* Real-valued policy parameters in `<ProblemFolder>/Data/<AlgorithmName>/<AlgorithmName>_Dec_<timestamp>.mat` as `Dec`.
-* Observation mean/std and network architecture in `<ProblemFolder>/Data/<AlgorithmName>/<AlgorithmName>_Normalizer_<timestamp>.mat` as `normalizer`.
-
-These files can be used to reconstruct and render the trained policies. The helper is intended for the single-objective `MaT_Gym` and `MaT_Brax` problem classes; multi-objective policy-search problems require their own Pareto-set saving logic.
+The experiment archive returned by `mto_run` is separate from this pair.
+Run `gym_render.py` from this folder to compare saved MLP policies
+by environment name and render the best trial for each environment.
