@@ -63,6 +63,9 @@ methods
             B{t} = pdist2(W{t}, W{t});
             [~, B{t}] = sort(B{t}, 2);
             B{t} = B{t}(:, 1:DT{t});
+            if Algo.Type == 1
+                directions{t} = W{t} ./ sqrt(sum(W{t}.^2, 2));
+            end
 
             population{t} = Initialization_One(Algo, Prob, t, Individual, N{t});
 
@@ -87,23 +90,19 @@ methods
                     % Update the neighbours
                     switch Algo.Type
                         case 1
-                            % PBI approach
-                            normW = sqrt(sum(W{t}(P, :).^2, 2));
-                            normP = sqrt(sum((population{t}(P).Objs - repmat(Z{t}, DT{t}, 1)).^2, 2));
-                            normO = sqrt(sum((offspring.Obj - Z{t}).^2, 2));
-                            CosineP = sum((population{t}(P).Objs - repmat(Z{t}, DT{t}, 1)) .* W{t}(P, :), 2) ./ normW ./ normP;
-                            CosineO = sum(repmat(offspring.Obj - Z{t}, DT{t}, 1) .* W{t}(P, :), 2) ./ normW ./ normO;
-                            g_old = normP .* CosineP + 5 * normP .* sqrt(1 - CosineP.^2);
-                            g_new = normO .* CosineO + 5 * normO .* sqrt(1 - CosineO.^2);
+                            unit = directions{t}(P, :);
+                            g_old = pbiScore(population{t}(P).Objs - Z{t}, unit);
+                            g_new = pbiScore(offspring.Obj - Z{t}, unit);
                         case 2
                             % Tchebycheff approach
                             g_old = max(abs(population{t}(P).Objs - repmat(Z{t}, DT{t}, 1)) .* W{t}(P, :), [], 2);
                             g_new = max(repmat(abs(offspring.Obj - Z{t}), DT{t}, 1) .* W{t}(P, :), [], 2);
                         case 3
                             % Tchebycheff approach with normalization
-                            Zmax = max(population{t}.Objs, [], 1);
-                            g_old = max(abs(population{t}(P).Objs - repmat(Z{t}, DT{t}, 1)) ./ repmat(Zmax - Z{t}, DT{t}, 1) .* W{t}(P, :), [], 2);
-                            g_new = max(repmat(abs(offspring.Obj - Z{t}) ./ (Zmax - Z{t}), DT{t}, 1) .* W{t}(P, :), [], 2);
+                            span = max(population{t}.Objs, [], 1) - Z{t};
+                            span(span == 0) = 1; % Leave constant objectives unscaled.
+                            g_old = max(abs(population{t}(P).Objs - Z{t}) ./ span .* W{t}(P, :), [], 2);
+                            g_new = max(abs(offspring.Obj - Z{t}) ./ span .* W{t}(P, :), [], 2);
                         case 4
                             % Modified Tchebycheff approach
                             g_old = max(abs(population{t}(P).Objs - repmat(Z{t}, DT{t}, 1)) ./ W{t}(P, :), [], 2);
@@ -130,4 +129,12 @@ methods
         end
     end
 end
+end
+
+function score = pbiScore(delta, unit)
+% Project directly so the ideal point has score zero and nearly parallel
+% vectors retain a real perpendicular distance.
+projection = sum(delta .* unit, 2);
+residual = delta - projection .* unit;
+score = projection + 5 * sqrt(sum(residual.^2, 2));
 end
